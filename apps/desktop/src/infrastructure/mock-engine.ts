@@ -5,10 +5,11 @@ import {
   type DeviceId,
   type PermissionKey,
 } from '@/domain/discovery/device';
-import type { Session } from '@/domain/session/session';
+import { isSessionActive, type Session } from '@/domain/session/session';
 import {
   focusWindowInList,
   nextWindowState,
+  type AppKind,
   type RemoteWindow,
   type WindowControlAction,
   type WindowId,
@@ -21,6 +22,17 @@ import {
   type TransferFile,
   type TransferId,
 } from '@/domain/transfer/file-transfer';
+import type {
+  InstalledApp,
+  InstalledAppGlyph,
+  InstalledAppId,
+} from '@/domain/apps/installed-app';
+import {
+  buildLauncherShortcut,
+  shortcutSlug,
+  type LauncherShortcut,
+} from '@/domain/apps/launcher-shortcut';
+import { DEMO_MAC_APPS } from '@/infrastructure/demo-apps';
 
 /**
  * Motor simulado para desenvolver a casca React sem o Mac.
@@ -107,6 +119,68 @@ function createDemoWindows(): RemoteWindow[] {
 type Timer = ReturnType<typeof setTimeout>;
 type Interval = ReturnType<typeof setInterval>;
 
+const MOCK_SHORTCUTS_KEY = 'hermes.demoShortcuts';
+
+/** Cópia dos apps do snapshot para o mock poder mudar `running` sem poluir o módulo. */
+function createDemoApps(): InstalledApp[] {
+  return DEMO_MAC_APPS.map((app) => ({ ...app }));
+}
+
+/** Carrega atalhos simulados salvos no navegador (persistem entre recargas). */
+function loadSavedShortcuts(): LauncherShortcut[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(MOCK_SHORTCUTS_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const validIds = new Set(DEMO_MAC_APPS.map((app) => app.id));
+    return parsed.filter((item): item is LauncherShortcut => {
+      if (typeof item !== 'object' || item === null) return false;
+      const candidate = item as Partial<LauncherShortcut>;
+      return (
+        typeof candidate.appId === 'string' &&
+        validIds.has(candidate.appId) &&
+        typeof candidate.path === 'string' &&
+        typeof candidate.name === 'string'
+      );
+    });
+  } catch {
+    // localStorage indisponível ou conteúdo inválido: começa sem atalhos.
+    return [];
+  }
+}
+
+/** Glifo do app → tipo de preview de janela (usado ao abrir um app no mock). */
+function windowKindForGlyph(glyph: InstalledAppGlyph): AppKind {
+  switch (glyph) {
+    case 'browser':
+      return 'browser';
+    case 'terminal':
+      return 'terminal';
+    case 'editor':
+    case 'notes':
+      return 'editor';
+    case 'slides':
+      return 'slides';
+    case 'finder':
+    case 'trash':
+      return 'finder';
+    default:
+      return 'generic';
+  }
+}
+
+/** Relaciona uma janela do mock ao app do catálogo (nomes localizados/legados). */
+function windowMatchesApp(window: RemoteWindow, app: InstalledApp): boolean {
+  if (app.id === 'special.trash') return window.appName === 'Finder' && window.title === app.name;
+  if (app.id === 'com.apple.finder') return window.appName === 'Finder' && window.title !== 'Lixeira';
+  if (app.id === 'com.apple.TextEdit') {
+    return window.appName === 'TextEdit' || window.appName === 'Editor de Texto';
+  }
+  return window.appName === app.name;
+}
+
 export class MockEngine implements HermesEngine {
   readonly mode = 'mock' as const;
 
@@ -120,6 +194,8 @@ export class MockEngine implements HermesEngine {
   private windows: RemoteWindow[] = [];
   private streams: WindowStream[] = [];
   private transfers: FileTransfer[] = [];
+  private apps: InstalledApp[] = [];
+  private shortcuts: LauncherShortcut[] = loadSavedShortcuts();
 
   private clipboardPolicy: ClipboardPolicy = { enabled: true, text: true, image: false };
 
@@ -134,6 +210,8 @@ export class MockEngine implements HermesEngine {
     this.emit({ type: 'windows', windows: this.windows });
     this.emit({ type: 'streams', streams: this.streams });
     this.emit({ type: 'transfers', transfers: this.transfers });
+    this.emit({ type: 'apps', apps: isSessionActive(this.session) ? this.apps : [] });
+    this.emit({ type: 'shortcuts', shortcuts: this.shortcuts });
     this.ensureTelemetry();
   }
 
@@ -231,8 +309,10 @@ export class MockEngine implements HermesEngine {
       startedAt: Date.now(),
     };
     this.windows = createDemoWindows();
+    this.apps = createDemoApps();
     this.emit({ type: 'session', session: this.session });
     this.emit({ type: 'windows', windows: this.windows });
+    this.emit({ type: 'apps', apps: this.apps });
   }
 
   async disconnect(): Promise<void> {
@@ -240,9 +320,11 @@ export class MockEngine implements HermesEngine {
     this.session = null;
     this.windows = [];
     this.streams = [];
+    this.apps = [];
     this.emit({ type: 'session', session: null });
     this.emit({ type: 'windows', windows: [] });
     this.emit({ type: 'streams', streams: [] });
+    this.emit({ type: 'apps', apps: [] });
   }
 
   async openWindow(windowId: WindowId): Promise<void> {
@@ -261,10 +343,19 @@ export class MockEngine implements HermesEngine {
 
   async controlWindow(windowId: WindowId, action: WindowControlAction): Promise<void> {
     if (action === 'close') {
+      const closedWindow = this.windows.find((item) => item.id === windowId);
       this.windows = this.windows.filter((item) => item.id !== windowId);
       this.streams = this.streams.filter((stream) => stream.windowId !== windowId);
+      // O app da janela fechada deixa de aparecer como "em execução" se não
+      // tiver outra janela aberta. Apps sem janela (ex.: menu bar) não mudam.
+      this.apps = this.apps.map((app) => {
+        if (!closedWindow || !app.running || !windowMatchesApp(closedWindow, app)) return app;
+        const stillOpen = this.windows.some((window) => windowMatchesApp(window, app));
+        return stillOpen ? app : { ...app, running: false };
+      });
       this.emit({ type: 'windows', windows: this.windows });
       this.emit({ type: 'streams', streams: this.streams });
+      this.emit({ type: 'apps', apps: this.apps });
       return;
     }
 
@@ -280,6 +371,94 @@ export class MockEngine implements HermesEngine {
       return state ? { ...window, state } : window;
     });
     this.emit({ type: 'windows', windows: this.windows });
+  }
+
+  async refreshApps(): Promise<void> {
+    if (!isSessionActive(this.session)) {
+      throw new Error('conecte-se a um Mac para listar os apps instalados');
+    }
+    await delay(650);
+    if (!this.started) return;
+    this.emit({ type: 'apps', apps: this.apps });
+  }
+
+  async openApp(appId: InstalledAppId): Promise<void> {
+    if (!isSessionActive(this.session)) {
+      throw new Error('conecte-se a um Mac para abrir apps');
+    }
+
+    const app = this.apps.find((item) => item.id === appId);
+    if (!app) throw new Error(`app não encontrado: ${appId}`);
+
+    // Já existe janela desse app? Foca (e restaura, se estiver minimizada).
+    const existing = this.windows.find((window) => windowMatchesApp(window, app));
+    if (existing) {
+      this.windows = focusWindowInList(this.windows, existing.id);
+    } else {
+      const isFinderFamily = app.id === 'com.apple.finder' || app.id === 'special.trash';
+      const newWindow: RemoteWindow = {
+        id: `win-app-${shortcutSlug(app.id)}`,
+        appName: isFinderFamily ? 'Finder' : app.name,
+        appKind: windowKindForGlyph(app.glyph),
+        title: app.name,
+        bounds: { x: 140, y: 100, width: 1120, height: 720, scaleFactor: 2 },
+        state: 'normal',
+        layer: 0,
+      };
+      this.windows = focusWindowInList([...this.windows, newWindow], newWindow.id);
+    }
+
+    this.apps = this.apps.map((item) =>
+      item.id === appId ? { ...item, running: true } : item,
+    );
+    this.emit({ type: 'windows', windows: this.windows });
+    this.emit({ type: 'apps', apps: this.apps });
+  }
+
+  async createAppShortcut(appId: InstalledAppId): Promise<LauncherShortcut> {
+    if (!isSessionActive(this.session)) {
+      throw new Error('conecte-se a um Mac antes de criar atalhos');
+    }
+
+    const app = this.apps.find((item) => item.id === appId);
+    if (!app) throw new Error(`app não encontrado: ${appId}`);
+
+    const existing = this.shortcuts.find((shortcut) => shortcut.appId === appId);
+    if (existing) return existing;
+
+    const device = this.devices.find((item) => item.id === this.session?.deviceId);
+    if (!device) throw new Error(`dispositivo não encontrado: ${this.session?.deviceId}`);
+
+    await delay(320);
+    if (!this.started) throw new Error('motor parado');
+
+    // No motor real a ponte nativa grava o .desktop em ~/.local/share/applications;
+    // aqui só geramos o mesmo descritor e mantemos o estado no navegador.
+    const shortcut = buildLauncherShortcut(app, {
+      deviceId: device.id,
+      deviceName: device.name,
+    });
+    this.shortcuts = [...this.shortcuts, shortcut];
+    this.persistShortcuts();
+    this.emit({ type: 'shortcuts', shortcuts: this.shortcuts });
+    return shortcut;
+  }
+
+  async removeAppShortcut(appId: InstalledAppId): Promise<void> {
+    if (!this.shortcuts.some((shortcut) => shortcut.appId === appId)) return;
+    await delay(220);
+    if (!this.started) return;
+    this.shortcuts = this.shortcuts.filter((shortcut) => shortcut.appId !== appId);
+    this.persistShortcuts();
+    this.emit({ type: 'shortcuts', shortcuts: this.shortcuts });
+  }
+
+  private persistShortcuts(): void {
+    try {
+      window.localStorage.setItem(MOCK_SHORTCUTS_KEY, JSON.stringify(this.shortcuts));
+    } catch {
+      // Sem localStorage (modo privado/quota): o estado continua só em memória.
+    }
   }
 
   offerTransfer(deviceId: DeviceId, file: TransferFile): Promise<TransferId> {

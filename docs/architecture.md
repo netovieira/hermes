@@ -41,6 +41,7 @@ continua no estilo do upstream; nossos patches nele são adaptadores finos.
 | **Window** | Catálogo e estado das janelas remotas; sincronização de título, bounds, foco, minimizar/restaurar | `RemoteWindow`, `WindowBounds`, mapeamento de coordenadas (Retina) |
 | **Clipboard** | Política (ligado/desligado, texto/imagem), proteção contra loop de eco | `ClipboardPolicy`, `ClipboardEntry`, `LoopGuard` |
 | **Transfer** | Compartilhar com Hermes: oferta → aceite/recusa → progresso → conclusão | `FileTransfer` (máquina de estados) |
+| **App Catalog** | Apps instalados no Mac (inclui Finder e Lixeira) e atalhos `.desktop` no menu do Linux | `InstalledApp`, `LauncherShortcut` |
 | **Input Routing** | Traduzir mouse/teclado/toque do cliente para a janela e coordenadas corretas | value objects + `CoordinateMapper` |
 
 Regras: agregados publicam eventos; casos de uso orquestram; portas (interfaces) isolam
@@ -83,13 +84,41 @@ quando a fase correspondente chega (Window na Fase 1/2, Clipboard na 3, Transfer
 - **Protótipo de controle atual** (`apps/desktop/`): a casca já roda com um motor simulado
   (`MockEngine`, "modo demonstração") atrás da porta `HermesEngine`, sem tocar no caminho
   quente de vídeo/input. Estrutura em camadas:
-  - `src/domain/` — contextos DDD (discovery, session, window, clipboard, transfer);
+  - `src/domain/` — contextos DDD (discovery, session, window, clipboard, transfer, apps);
   - `src/application/` — porta `HermesEngine`, providers React (Hermes, Settings, Navigation);
   - `src/infrastructure/` — `MockEngine` (substituído pela ponte nativa nas Fases 2–4);
   - `src/components/` + `src/features/` — UI (primitivos shadcn/Radix, marca, telas);
   - `src/locales/` + `src/lib/i18n.ts` — pt-BR, en, es (en/es tipados contra o catálogo pt-BR).
   O motor real entra trocando apenas a implementação de `HermesEngine`; nenhuma tela muda.
   Rodar: `npm install && npm run dev` (build: `npm run build`; tipos: `npm run typecheck`).
+
+### ADR-007 — Apps instalados no Mac e atalhos no menu do Ubuntu
+
+- **Catálogo**: a tela **Apps do Mac** lista o que está instalado no Mac conectado
+  (`InstalledApp`), com busca, filtros (Todos/Aplicativos/Sistema/Emulador/Especiais) e
+  agrupamento. Inclui Finder (`/System/Library/CoreServices/Finder.app`) e Lixeira
+  (`~/.Trash`), que não são bundles em `/Applications`. Glifos são neutros (Lucide) por
+  família de app, não os ícones reais de marca.
+- **Origem dos dados**: `refreshApps()` → evento `{type:'apps', apps}`. No motor nativo o
+  servidor do Mac varre as pastas de aplicativos (mesma lógica de
+  `scripts/mac/list-installed-apps.py`: LaunchServices/pastas + `InfoPlist.loctable` +
+  `pgrep` para "em execução"). O `MockEngine` usa um snapshot real do MacBook
+  (`src/infrastructure/demo-apps.ts`, 89 itens) e marca o modo como demonstração.
+- **Abrir no Mac**: `openApp(appId)` pede ao servidor abrir/trazer o app para frente
+  (no motor real: `open -b <bundleId>` ou `open <path>`); a janela entra no catálogo de
+  janelas e o fluxo por janela segue o protocolo normal.
+- **Atalho no menu do Ubuntu**: `createAppShortcut(appId)` gera um arquivo `.desktop`
+  freedesktop em `$XDG_DATA_HOME/applications` (padrão `~/.local/share/applications`),
+  nome `hermes-<deviceId>-<appId>.desktop`, com
+  `Exec=hermes --device <deviceId> --app <appId>`, `Icon=hermes`, `Terminal=false`,
+  `Categories=Network;RemoteAccess;` e `StartupWMClass=Hermes`. O builder é uma função
+  pura do domínio (`src/domain/apps/launcher-shortcut.ts`) compartilhada entre mock e
+  ponte nativa; a ponte real grava o arquivo e roda `update-desktop-database` quando
+  disponível. `removeAppShortcut(appId)` apaga o arquivo. O atalho é só porta de entrada:
+  o cliente nativo (Moonlight forkado) continua sendo quem conecta e abre a janela.
+- **Honestidade no demo**: no navegador não há escrita no sistema de arquivos; o
+  `MockEngine` gera o mesmo descritor, guarda os atalhos em `localStorage`
+  (`hermes.demoShortcuts`) e a UI deixa explícito que o `.desktop` foi apenas simulado.
 
 ## Topologia de repositórios (proposta)
 

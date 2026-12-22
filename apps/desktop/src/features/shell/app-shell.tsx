@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import {
   AppWindow,
   ArrowLeftRight,
+  Boxes,
   FlaskConical,
   Menu,
   MonitorPlay,
@@ -37,6 +38,7 @@ const NAV_SECTIONS: Array<{ labelKey: string; items: NavItem[] }> = [
   {
     labelKey: 'nav.sectionSession',
     items: [
+      { route: 'apps', labelKey: 'nav.apps', icon: Boxes },
       { route: 'windows', labelKey: 'nav.windows', icon: AppWindow },
       { route: 'streams', labelKey: 'nav.streams', icon: MonitorPlay },
       { route: 'share', labelKey: 'nav.share', icon: Send },

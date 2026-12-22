@@ -18,6 +18,8 @@ import type {
   WindowId,
 } from '@/domain/window/remote-window';
 import type { FileTransfer, TransferFile, TransferId } from '@/domain/transfer/file-transfer';
+import type { InstalledApp, InstalledAppId } from '@/domain/apps/installed-app';
+import type { LauncherShortcut } from '@/domain/apps/launcher-shortcut';
 import { MockEngine } from '@/infrastructure/mock-engine';
 
 /**
@@ -34,6 +36,8 @@ export interface HermesState {
   streams: Array<{ windowId: WindowId; startedAt: number }>;
   telemetry: Record<WindowId, StreamTelemetry>;
   transfers: FileTransfer[];
+  apps: InstalledApp[];
+  shortcuts: LauncherShortcut[];
 }
 
 export interface HermesActions {
@@ -43,6 +47,10 @@ export interface HermesActions {
   disconnect: () => Promise<void>;
   openWindow: (windowId: WindowId) => Promise<void>;
   controlWindow: (windowId: WindowId, action: WindowControlAction) => Promise<void>;
+  refreshApps: () => Promise<void>;
+  openApp: (appId: InstalledAppId) => Promise<void>;
+  createAppShortcut: (appId: InstalledAppId) => Promise<LauncherShortcut | null>;
+  removeAppShortcut: (appId: InstalledAppId) => Promise<void>;
   offerTransfer: (deviceId: DeviceId, file: TransferFile) => Promise<TransferId | null>;
   respondToIncoming: (transferId: TransferId, accept: boolean) => Promise<void>;
   simulateIncoming: (file: TransferFile, peerName: string) => void;
@@ -64,6 +72,8 @@ const INITIAL_STATE: HermesState = {
   streams: [],
   telemetry: {},
   transfers: [],
+  apps: [],
+  shortcuts: [],
 };
 
 const HermesContext = createContext<HermesContextValue | null>(null);
@@ -92,6 +102,10 @@ function reduceEvent(state: HermesState, event: EngineEvent): HermesState {
       };
     case 'transfers':
       return { ...state, transfers: event.transfers };
+    case 'apps':
+      return { ...state, apps: event.apps };
+    case 'shortcuts':
+      return { ...state, shortcuts: event.shortcuts };
   }
 }
 
@@ -160,6 +174,16 @@ export function HermesProvider({ children }: { children: ReactNode }) {
       },
       controlWindow: async (windowId, action) => {
         await run(() => engine.controlWindow(windowId, action));
+      },
+      refreshApps: async () => {
+        await run(() => engine.refreshApps());
+      },
+      openApp: async (appId) => {
+        await run(() => engine.openApp(appId));
+      },
+      createAppShortcut: async (appId) => run(() => engine.createAppShortcut(appId)),
+      removeAppShortcut: async (appId) => {
+        await run(() => engine.removeAppShortcut(appId));
       },
       offerTransfer: async (deviceId, file) => run(() => engine.offerTransfer(deviceId, file)),
       respondToIncoming: async (transferId, accept) => {

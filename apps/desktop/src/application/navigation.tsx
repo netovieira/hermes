@@ -9,7 +9,15 @@ import {
 } from 'react';
 
 /** Rotas da casca Hermes (hash router — funciona em WebView e no navegador). */
-export const ROUTES = ['devices', 'windows', 'streams', 'share', 'transfers', 'settings'] as const;
+export const ROUTES = [
+  'devices',
+  'apps',
+  'windows',
+  'streams',
+  'share',
+  'transfers',
+  'settings',
+] as const;
 export type Route = (typeof ROUTES)[number];
 
 function parseHash(): Route {

@@ -30,6 +30,8 @@ devolvendo mouse, teclado, toque e comandos de janela.
 | Etapa | Status |
 |---|---|
 | Casca React (plano de controle, **modo demonstração**) | ✅ telas, i18n pt-BR/en/es, identidade THEROVERSE e porta `HermesEngine` com `MockEngine` em `apps/desktop/` |
+| Apps do Mac + atalhos no menu do Ubuntu | ✅ tela **Apps do Mac** (catálogo real do Mac no snapshot: 89 itens, com Finder e Lixeira) e criação/remoção de `.desktop` por app — simulado no demo, ponte nativa grava em `~/.local/share/applications` |
+| Mac acordado com a tampa fechada na energia | ✅ scripts em `scripts/mac/` (LaunchDaemon `com.theroverse.hermes.keepawake`); falta rodar o instalador com `sudo` uma vez no Mac |
 | Spike 0 — captura de janela isolada (Risco A) e múltiplas janelas (Risco B) | 🔄 código pronto em `spikes/spike0-window-capture/`; falta rodar no Mac |
 | Fase 1 — fork do Sunshine + 1 janela no cliente Ubuntu | ⏳ bloqueada pelo Spike 0 |
 | Fases 2–7 | ⏳ ver `plano-hermes.md` e `docs/architecture.md` |
@@ -46,6 +48,8 @@ docs/spike-0-results.md          modelo para registrar os resultados do Spike 0
 apps/desktop/                    casca React (plano de controle; hoje com MockEngine)
 spikes/spike0-window-capture/    utilitário Swift (CGWindowList + ScreenCaptureKit + AVAssetWriter)
 scripts/mac/check-environment.sh diagnóstico do Mac
+scripts/mac/list-installed-apps.py catálogo de apps instalados no Mac (inclui Finder e Lixeira)
+scripts/mac/keep-awake-on-ac.sh + plist + install/uninstall  Mac acordado com a tampa fechada na energia
 ```
 
 ## Casca React (modo demonstração)
@@ -62,9 +66,21 @@ npm run build
 ```
 
 Requisitos: Node.js ≥ 20. Fluxo para explorar: **Dispositivos** → conceder as permissões
-simuladas → **Conectar** → **Janelas** → abrir/focar/minimizar/fechar → **Em execução**,
-**Compartilhar** (oferta com aceite, pedido recebido simulado) e **Configurações**
-(clipboard, idioma, reduzir movimento).
+simuladas → **Conectar** → **Apps do Mac** (buscar, filtrar, abrir no Mac e criar/remover
+atalho `.desktop` do Ubuntu — simulado no demo) → **Janelas** → abrir/focar/minimizar/fechar
+→ **Em execução**, **Compartilhar** (oferta com aceite, pedido recebido simulado) e
+**Configurações** (clipboard, idioma, reduzir movimento).
+
+## Mac acordado com a tampa fechada (na energia)
+
+O MacBook continua ligado com a tampa fechada **somente enquanto estiver na energia**
+(na bateria volta a dormir normalmente). No Terminal local do Mac, uma vez:
+
+```bash
+sudo bash ~/hermes/scripts/mac/install-keep-awake.sh
+```
+
+Detalhes, verificação e reversão em [`docs/mac-setup.md`](docs/mac-setup.md#5-usar-com-a-tampa-fechada-na-energia).
 
 ## Spike 0 — como rodar (no Mac)
 

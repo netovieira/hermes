@@ -7,6 +7,8 @@ import type {
 } from '@/domain/window/remote-window';
 import type { ClipboardPolicy } from '@/domain/clipboard/clipboard';
 import type { FileTransfer, TransferFile, TransferId } from '@/domain/transfer/file-transfer';
+import type { InstalledApp, InstalledAppId } from '@/domain/apps/installed-app';
+import type { LauncherShortcut } from '@/domain/apps/launcher-shortcut';
 
 /**
  * Porta do motor (plano de controle).
@@ -14,7 +16,7 @@ import type { FileTransfer, TransferFile, TransferId } from '@/domain/transfer/f
  * O motor real (fork do Sunshine/Moonlight) implementará esta interface através
  * de uma ponte/processo. Vídeo, decode, render e captura de entrada NÃO passam
  * por aqui: só o que a casca React precisa para descobrir, listar, controlar
- * janelas, clipboard e transferências.
+ * janelas, apps instalados, atalhos, clipboard e transferências.
  *
  * Hoje existe uma única implementação, `MockEngine` (dados simulados), para
  * desenvolver e validar a interface sem o Mac.
@@ -37,7 +39,9 @@ export type EngineEvent =
   | { type: 'windows'; windows: RemoteWindow[] }
   | { type: 'streams'; streams: WindowStream[] }
   | { type: 'telemetry'; sample: StreamTelemetry }
-  | { type: 'transfers'; transfers: FileTransfer[] };
+  | { type: 'transfers'; transfers: FileTransfer[] }
+  | { type: 'apps'; apps: InstalledApp[] }
+  | { type: 'shortcuts'; shortcuts: LauncherShortcut[] };
 
 export interface HermesEngine {
   /** `mock` = dados simulados; `native` = ponte real com o motor. */
@@ -63,6 +67,19 @@ export interface HermesEngine {
   openWindow(windowId: WindowId): Promise<void>;
   /** Focar, minimizar, restaurar ou fechar (no Mac) uma janela remota. */
   controlWindow(windowId: WindowId, action: WindowControlAction): Promise<void>;
+
+  /** Relê o catálogo de apps instalados no Mac conectado (inclui Finder e Lixeira). */
+  refreshApps(): Promise<void>;
+  /** Abre (ou traz para frente) um app no Mac, criando uma janela no catálogo. */
+  openApp(appId: InstalledAppId): Promise<void>;
+  /**
+   * Cria um atalho `.desktop` no menu de aplicativos do Linux cliente
+   * (`~/.local/share/applications`), apontando para este Mac e o app escolhido.
+   * O motor real grava o arquivo; o mock simula e devolve o mesmo descritor.
+   */
+  createAppShortcut(appId: InstalledAppId): Promise<LauncherShortcut>;
+  /** Remove um atalho `.desktop` criado pelo Hermes para o app. */
+  removeAppShortcut(appId: InstalledAppId): Promise<void>;
 
   offerTransfer(deviceId: DeviceId, file: TransferFile): Promise<TransferId>;
   respondToIncoming(transferId: TransferId, accept: boolean): Promise<void>;
