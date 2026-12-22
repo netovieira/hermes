@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Ponto de entrada do Spike 0.
@@ -6,10 +7,15 @@ import Foundation
 ///   list        — lista janelas (CGWindowList + ScreenCaptureKit) para identificar apps e popups
 ///   record      — captura UMA janela isolada e grava um .mov (Risco A: menus/popups/diálogos)
 ///   multi       — captura N janelas simultaneamente, uma SCStream por janela (Risco B)
+///   frames      — extrai quadros PNG de um .mov gravado (revisão sem abrir QuickTime)
 ///   permissions — verifica/solicita a permissão de gravação de tela
 @main
 struct HermesSpike0 {
     static func main() async {
+        // Inicializa a conexão com o WindowServer antes de usar NSScreen/AppKit.
+        // Sem isso, um binário CLI chama CGS_REQUIRE_INIT e aborta com asserção.
+        _ = NSApplication.shared
+
         let arguments = Arguments(Array(CommandLine.arguments.dropFirst()))
         do {
             try await CommandRouter.run(arguments)
@@ -35,6 +41,8 @@ enum CommandRouter {
             try await RecordCommand.run(arguments)
         case "multi":
             try await MultiCommand.run(arguments)
+        case "frames":
+            try await FramesCommand.run(arguments)
         case "permissions":
             PermissionsCommand.run()
         case "help", "--help", "-h":
@@ -56,6 +64,7 @@ enum CommandRouter {
               hermes-spike0 list [--json] [--owner <nome>] [--shareable-only]
               hermes-spike0 record --window <id> --seconds <n> [--out <arquivo.mov>] [--fps <n>] [--scale <n>]
               hermes-spike0 multi --windows <id1,id2,...> --seconds <n> [--out-dir <dir>] [--fps <n>] [--scale <n>]
+              hermes-spike0 frames --input <arquivo.mov> --times <s1,s2,...> [--out-dir <dir>]
 
             Dica: rode `list` primeiro para descobrir o id da janela alvo.
             """

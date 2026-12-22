@@ -13,6 +13,12 @@ let package = Package(
         .executableTarget(
             name: "hermes-spike0",
             path: "Sources/hermes-spike0"
+        ),
+        // Alvo controlado do Risco A: abre janela + menu/sheet/diálogo/menu de
+        // contexto por código, sem depender de Acessibilidade para clicar na tela.
+        .executableTarget(
+            name: "hermes-spike-target",
+            path: "Sources/hermes-spike-target"
         )
     ]
 )

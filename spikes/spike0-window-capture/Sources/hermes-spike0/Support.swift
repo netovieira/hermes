@@ -69,6 +69,10 @@ struct Arguments {
         values[key].flatMap(Int.init)
     }
 
+    func double(_ key: String) -> Double? {
+        values[key].flatMap(Double.init)
+    }
+
     func has(_ key: String) -> Bool {
         flags.contains(key) || values[key] != nil
     }

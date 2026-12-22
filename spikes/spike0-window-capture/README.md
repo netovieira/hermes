@@ -13,6 +13,33 @@ para responder com código rodando, no Mac, as duas perguntas que travam o fork:
 APIs usadas (todas oficiais, macOS 13+): `CGWindowListCopyWindowInfo`, `SCShareableContent`,
 `SCContentFilter(desktopIndependentWindow:)`, `SCStream`, `AVAssetWriter`.
 
+O pacote tem dois executáveis:
+
+- `hermes-spike0` — `list`, `record`, `multi`, `frames`, `permissions`.
+- `hermes-spike-target` — app controlado que abre 1 ou 2 janelas animadas e, via
+  arquivo de gatilho, abre sozinho menu suspenso, sheet, diálogo modal, popover e menu
+  de contexto. Serve para testar o Risco A sem depender de cliques nem de Acessibilidade,
+  e o Risco B com duas janelas de conteúdo distinto.
+
+## Teste automatizado (recomendado)
+
+Requer sessão gráfica **desbloqueada** (com a tela bloqueada o ScreenCaptureKit não
+entrega frames) e Terminal com permissão de Gravação de Tela. Rode no Terminal do Mac:
+
+```bash
+cd spikes/spike0-window-capture
+swift build -c release
+bash scripts/risk-a.sh   # Risco A → out/risk-a/ (risk-a.mov, frames/*.png, logs)
+bash scripts/risk-b.sh   # Risco B → out/risk-b/ (summary.json, window-*.png, logs)
+```
+
+- `risk-a.sh` abre o alvo, grava 18 s com `record`, dispara a sequência 2 s depois e
+  extrai um PNG por momento (`frame-map.txt` mapeia rótulo → tempo no `.mov`).
+- `risk-b.sh` abre duas janelas animadas e roda `multi` por 10 s; `summary.json` traz
+  os frames por janela e um PNG de evidência de cada fluxo.
+- Via SSH, processos não herdam a permissão de Gravação de Tela do Terminal; dispare o
+  `.command` com `open -a Terminal ...` ou rode no Terminal local.
+
 ## Pré-requisitos no Mac
 
 - macOS 13 (Ventura) ou superior, **Xcode completo** (não só Command Line Tools).

@@ -184,6 +184,9 @@ enum RecordCommand {
 
         let startedAt = Date()
         try await stream.startCapture()
+        // Época absoluta para correlacionar eventos externos (ex.: alvo controlado)
+        // com os tempos relativos extraídos dos quadros do .mov.
+        Output.step("capture started at epoch \(String(format: "%.3f", startedAt.timeIntervalSince1970))")
         Output.ok("recording for \(seconds)s — interact with the target window NOW (open menus, dialogs, popups)")
 
         try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000)

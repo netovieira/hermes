@@ -1,14 +1,19 @@
 import Foundation
+import AppKit
 import CoreGraphics
+import CoreImage
 import CoreMedia
+import CoreVideo
 import ScreenCaptureKit
 
 /// Contador de frames por fluxo — usado no Risco B (N SCStreams simultâneas).
+/// Guarda o último frame completo para salvar um PNG de evidência por janela.
 final class FrameCounter: NSObject, SCStreamOutput, SCStreamDelegate {
     let queue: DispatchQueue
     private(set) var receivedFrames = 0
     private(set) var completeFrames = 0
     private(set) var stopError: String?
+    private var lastPixelBuffer: CVPixelBuffer?
 
     init(index: Int) {
         self.queue = DispatchQueue(label: "hermes.spike0.probe.\(index)", qos: .userInitiated)
@@ -28,12 +33,35 @@ final class FrameCounter: NSObject, SCStreamOutput, SCStreamDelegate {
             return
         }
         completeFrames += 1
+        if let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
+            lastPixelBuffer = imageBuffer
+        }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         queue.async { [weak self] in
             self?.stopError = error.localizedDescription
         }
+    }
+
+    /// Salva o último frame completo como PNG (chamado depois de `stopCapture`).
+    func writeSnapshot(to url: URL) -> Bool {
+        var saved = false
+        queue.sync {
+            guard let pixelBuffer = lastPixelBuffer else { return }
+            let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+            let context = CIContext(options: nil)
+            guard let cgImage = context.createCGImage(ciImage, from: ciImage.extent) else { return }
+            let representation = NSBitmapImageRep(cgImage: cgImage)
+            guard let png = representation.representation(using: .png, properties: [:]) else { return }
+            do {
+                try png.write(to: url)
+                saved = true
+            } catch {
+                saved = false
+            }
+        }
+        return saved
     }
 }
 
@@ -46,6 +74,7 @@ private struct WindowProbeSummary: Codable {
     let receivedFrames: Int
     let completeFrames: Int
     let measuredFps: Double
+    let snapshot: String?
     let error: String?
 }
 
@@ -137,6 +166,8 @@ enum MultiCommand {
 
         let streamSummaries = sessions.map { session -> WindowProbeSummary in
             let complete = session.counter.completeFrames
+            let snapshotURL = outDirectory.appendingPathComponent("window-\(session.windowId).png")
+            let snapshot = session.counter.writeSnapshot(to: snapshotURL) ? snapshotURL.path : nil
             return WindowProbeSummary(
                 windowId: Int(session.windowId),
                 app: session.app,
@@ -146,6 +177,7 @@ enum MultiCommand {
                 receivedFrames: session.counter.receivedFrames,
                 completeFrames: complete,
                 measuredFps: Double(complete) / elapsed,
+                snapshot: snapshot,
                 error: session.counter.stopError
             )
         }
@@ -164,7 +196,9 @@ enum MultiCommand {
             Output.info(
                 "  [\(stream.windowId)] \(stream.app) — \(stream.title): " +
                 "\(stream.completeFrames) complete frames (\(String(format: "%.1f", stream.measuredFps)) fps), " +
-                "\(stream.receivedFrames) received" + (stream.error.map { ", error: \($0)" } ?? "")
+                "\(stream.receivedFrames) received" +
+                (stream.snapshot.map { ", snapshot: \($0)" } ?? "") +
+                (stream.error.map { ", error: \($0)" } ?? "")
             )
         }
         Output.info("  aggregate: \(String(format: "%.1f", summary.aggregateFps)) fps across \(streamSummaries.count) streams")
