@@ -102,3 +102,12 @@ será **estendido por patch cirúrgico**, não substituído (ADR-001 e ADR-002).
 3. Disponibilidade/peso de `Qt WebEngine` nos alvos de empacotamento do `moonlight-qt`.
 4. Como o `moonlight-common-c` expõe os tipos de controle customizados usados pelos
    clientes móveis (Fase 5) — se dá para adicionar mensagens sem quebrar clientes antigos.
+
+## Build do fork local (Hermes) — subpasso 1 da Fase 1
+
+- Clone local: `/Users/anthero/hermes-forks/Sunshine`
+- Branch: `hermes/fase1-subpasso1-build` (commit base `63ef8c9f4`, sem alterações no fonte)
+- Commit base registrado: `63ef8c9f4 feat(web-ui): list detected displays in the Display Id menu (#6294)`
+- Python usado na configuração do CMake: `3.12.16` (`/opt/homebrew/bin/python3.12`, via `brew install python@3.12`). Dependência de build apenas, não entra no produto final.
+- Configuração: `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DPython_EXECUTABLE=/opt/homebrew/bin/python3.12 ..`
+- Build: `ninja` — 182/182 passos, `Sunshine.app/Contents/MacOS/Sunshine` (Mach-O arm64, ~29 MB) e `tests/test_sunshine` gerados sem erros. Nenhuma modificação aplicada ao fonte.
