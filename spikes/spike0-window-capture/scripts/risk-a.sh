@@ -58,12 +58,13 @@ match = re.search(r"capture started at epoch ([0-9.]+)", record_log)
 start = float(match.group(1)) if match else None
 events = status.get("events", [])
 
+# Popover e tooltip são testados isoladamente por scripts/risk-a-popover.sh:
+# o diálogo modal pausa o redraw da janela e abre um buraco no vídeo nessa fase.
 targets = [
     ("baseline", "trigger:"),             # janela sem popup
     ("menu", "menu-open-snapshot"),
     ("sheet", "sheet-open-snapshot"),
     ("alert", "alert-open-snapshot"),
-    ("popover", "popover-open-snapshot"),
     ("context-menu", "context-menu-open-snapshot"),
 ]
 mapping = []

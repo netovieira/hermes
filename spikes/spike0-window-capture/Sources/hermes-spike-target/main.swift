@@ -11,6 +11,15 @@ import QuartzCore
 /// — para o `record` provar o que entra (ou não) na captura isolada de janela
 /// (Risco A). As mesmas janelas servem ao `multi` (Risco B).
 
+/// Janela do alvo que permite sair totalmente da tela: o `NSWindow` padrão
+/// reposiciona a janela para manter uma faixa visível (`constrainFrameRect`),
+/// o que impediria testar ocultação real por coordenadas negativas.
+final class FreePositionWindow: NSWindow {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        frameRect
+    }
+}
+
 final class TargetContentView: NSView {
     let index: Int
     let tint: NSColor
@@ -88,6 +97,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusPath: String?
     private var logPath: String?
     private var animate = true
+    private var onlyPhase: String?
+    private var hideMode: String?
+    private var layout = "side"
+    private var originalCursorLocation: CGPoint?
 
     private var triggerDate: Date?
     private var animationTimer: Timer?
@@ -127,6 +140,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             case "--no-animate":
                 animate = false
+            case "--only":
+                if index + 1 < arguments.count {
+                    onlyPhase = arguments[index + 1]
+                    index += 1
+                }
+            case "--hide-mode":
+                if index + 1 < arguments.count {
+                    hideMode = arguments[index + 1]
+                    index += 1
+                }
+            case "--layout":
+                if index + 1 < arguments.count {
+                    layout = arguments[index + 1]
+                    index += 1
+                }
             default:
                 break
             }
@@ -140,9 +168,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMainMenu()
 
         for index in 0..<windowCount {
-            // Lado a lado para o Risco B: as duas janelas ficam visíveis sem sobreposição.
-            let frame = NSRect(x: 80 + CGFloat(index) * 720, y: 280, width: 700, height: 440)
-            let window = NSWindow(
+            // Lado a lado para o Risco B; `--layout overlap` empilha todas na
+            // mesma posição para medir se janela totalmente coberta continua
+            // recebendo quadros.
+            let x = layout == "overlap" ? 80 : 80 + CGFloat(index) * 720
+            let frame = NSRect(x: x, y: 280, width: 700, height: 440)
+            let window = FreePositionWindow(
                 contentRect: frame,
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered,
@@ -152,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.isReleasedWhenClosed = false
             let content = TargetContentView(index: index, frame: NSRect(x: 0, y: 0, width: frame.width, height: frame.height))
             content.autoresizingMask = [.width, .height]
+            content.toolTip = "Tooltip de teste — Risco A (janela flutuante)"
             window.contentView = content
             window.makeKeyAndOrderFront(nil)
             window.orderFrontRegardless()
@@ -160,6 +192,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         NSApp.activate(ignoringOtherApps: true)
         recordEvent("ready")
+
+        if layout == "overlap" {
+            let timer = Timer(timeInterval: 2.0, repeats: false) { [weak self] _ in
+                guard let self else { return }
+                for (index, target) in self.targets.enumerated() {
+                    let visible = target.window.occlusionState.contains(.visible)
+                    self.writeLog("overlap window \(index + 1) number=\(target.window.windowNumber) occlusionVisible=\(visible)")
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
 
         if animate {
             startAnimation()
@@ -188,6 +231,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         animationTimer?.invalidate()
         triggerPollTimer?.invalidate()
+        if originalCursorLocation != nil {
+            restoreCursor()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -201,6 +247,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sequenceStarted = true
         triggerDate = Date()
         recordEvent("trigger:\(reason)")
+
+        // Modo isolado (`--only popover|alert|tooltip`): testa um elemento por vez,
+        // sem interferência de modal/alerta de outras fases.
+        if let onlyPhase {
+            runOnlyPhase(onlyPhase)
+            return
+        }
+
+        // Modo de ocultação: a janela some da tela 2s após o gatilho, mas o
+        // conteúdo continua animando — mede se a captura por janela sobrevive.
+        if let hideMode {
+            schedule(at: 2.0, name: "hide-\(hideMode)", snapshot: false) { [weak self] in
+                self?.applyHideMode(hideMode)
+            }
+            schedule(at: 5.0, name: "done", snapshot: false) { [weak self] in
+                self?.setPhase("modo \(hideMode) concluído")
+            }
+            return
+        }
 
         // 0.5s — menu suspenso (bloqueia em popUp até cancelTracking em 3.0s)
         schedule(at: 0.5, name: "menu-open") { [weak self] in self?.presentDropdownMenu() }
@@ -242,6 +307,94 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         schedule(at: 16.2, name: "done", snapshot: false) { [weak self] in
             self?.setPhase("sequência concluída — janela segue aberta")
         }
+    }
+
+    private func applyHideMode(_ mode: String) {
+        guard let target = targets.first else { return }
+        setPhase("modo oculto: \(mode)")
+        switch mode {
+        case "offscreen":
+            let frame = target.window.frame
+            target.window.setFrameOrigin(NSPoint(x: -frame.width - 500, y: frame.origin.y))
+        case "orderout":
+            target.window.orderOut(nil)
+        case "miniaturize":
+            target.window.miniaturize(nil)
+        case "alpha0":
+            target.window.alphaValue = 0
+        default:
+            writeLog("hide mode desconhecido: \(mode)")
+        }
+        let visible = target.window.occlusionState.contains(.visible)
+        writeLog("hide applied: \(mode) isVisible=\(target.window.isVisible) occlusionVisible=\(visible) frame=\(target.window.frame)")
+        for (delay, name) in [(0.6, "hidden-0.6s"), (1.6, "hidden-1.6s"), (2.6, "hidden-2.6s")] {
+            let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+                self?.recordEvent("\(mode)-\(name)")
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
+    }
+
+    private func runOnlyPhase(_ phase: String) {
+        switch phase {
+        case "popover":
+            schedule(at: 0.5, name: "popover-open") { [weak self] in self?.presentPopover() }
+            schedule(at: 5.0, name: "popover-close", snapshot: false) { [weak self] in
+                self?.activePopover?.close()
+                self?.activePopover = nil
+                self?.setPhase("popover fechado")
+            }
+            schedule(at: 5.5, name: "done", snapshot: false) { [weak self] in
+                self?.setPhase("sequência concluída — janela segue aberta")
+            }
+        case "alert":
+            schedule(at: 0.5, name: "alert-open") { [weak self] in self?.presentModalAlert() }
+            // 5s aberto: tempo suficiente para o watcher detectar e iniciar a
+            // captura do display + recorte antes de o alerta fechar.
+            schedule(at: 5.0, name: "alert-close", snapshot: false) { [weak self] in
+                self?.activeAlert?.window.orderOut(nil)
+                NSApp.abortModal()
+                self?.activeAlert = nil
+                self?.setPhase("diálogo modal fechado")
+            }
+            schedule(at: 5.5, name: "done", snapshot: false) { [weak self] in
+                self?.setPhase("sequência concluída — janela segue aberta")
+            }
+        case "tooltip":
+            schedule(at: 0.5, name: "tooltip-hover", snapshot: false) { [weak self] in self?.hoverForToolTip() }
+            schedule(at: 5.0, name: "tooltip-leave", snapshot: false) { [weak self] in self?.restoreCursor() }
+            schedule(at: 5.5, name: "done", snapshot: false) { [weak self] in
+                self?.setPhase("sequência concluída — janela segue aberta")
+            }
+        default:
+            writeLog("only phase desconhecida: \(phase)")
+        }
+    }
+
+    private func hoverForToolTip() {
+        guard let target = targets.first else { return }
+        setPhase("tooltip: cursor sobre a janela")
+        originalCursorLocation = CGEvent(source: nil)?.location
+        let appKitPoint = NSPoint(x: target.window.frame.midX, y: target.window.frame.midY)
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let cgPoint = CGPoint(x: appKitPoint.x, y: primaryHeight - appKitPoint.y)
+        CGWarpMouseCursorPosition(cgPoint)
+        CGAssociateMouseAndMouseCursorPosition(1)
+        writeLog("tooltip cursor warp to \(Int(cgPoint.x)),\(Int(cgPoint.y))")
+        for (delay, name) in [(1.2, "tooltip-1.2s"), (2.2, "tooltip-2.2s"), (3.5, "tooltip-3.5s")] {
+            let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+                self?.recordEvent(name)
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
+    }
+
+    private func restoreCursor() {
+        if let originalCursorLocation {
+            CGWarpMouseCursorPosition(originalCursorLocation)
+            CGAssociateMouseAndMouseCursorPosition(1)
+        }
+        setPhase("tooltip: cursor restaurado")
     }
 
     private func presentDropdownMenu() {
@@ -316,6 +469,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activePopover = popover
         let anchor = NSRect(x: target.contentView.bounds.midX - 10, y: 78, width: 20, height: 20)
         popover.show(relativeTo: anchor, of: target.contentView, preferredEdge: .maxY)
+        writeLog("popover windowNumber=\(popover.contentViewController?.view.window?.windowNumber ?? 0)")
     }
 
     private func presentContextMenu() {

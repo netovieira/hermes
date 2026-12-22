@@ -41,6 +41,10 @@ PY
 EOF
 echo "alvo: pid=$TARGET_PID janelas=$WINDOW_1,$WINDOW_2" > "$OUT/run.log"
 
+# Linha de base: uma janela sozinha, mesma taxa pedida (8s).
+"$BIN" record --window "$WINDOW_1" --seconds 8 --fps 30 --out "$OUT/baseline.mov" > "$OUT/baseline.log" 2>&1
+echo "baseline rc=$?" >> "$OUT/run.log"
+
 "$BIN" multi --windows "$WINDOW_1,$WINDOW_2" --seconds 10 --fps 30 --out-dir "$OUT" > "$OUT/multi.log" 2>&1
 echo "multi rc=$?" >> "$OUT/run.log"
 sleep 0.5
