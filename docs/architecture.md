@@ -77,24 +77,25 @@ quando a fase correspondente chega (Window na Fase 1/2, Clipboard na 3, Transfer
   display**. Por isso a Fase 1/2 estende o protocolo para N fluxos identificados por
   `windowId` e o cliente abre N janelas nativas, cada uma assinando só o seu fluxo.
 
-**Decisão de transporte (em aberto até o Spike 0):**
+**Decisão de transporte (fechada pelo Spike 0 em 2026-12-22):**
 
-- A captura (N `SCStream`s simultâneas) é validada pelo Spike 0 (Risco B: duas janelas ao
-  mesmo tempo, interação e foco independentes).
-- A escolha entre **N sessões de transporte separadas** (uma conexão por janela) e **N
-  fluxos lógicos independentes multiplexados numa conexão de controle** será tomada com
-  base nos números do Spike 0 + pipeline de encode do Sunshine. A decisão final é
-  registrada aqui.
-- **Multiplexar é detalhe de transporte, nunca de produto:** se o Sunshine obrigar a um
-  único canal, cada fluxo dentro dele continua sendo uma sessão de janela isolada (encoder,
-  input, budget e estado próprios). Isso **não** pode virar um fluxo de display
-  compartilhado entre janelas.
-- Leitura inicial do Sunshine (2026-12-22; ver [`upstream-notes.md`](upstream-notes.md)):
-  o servidor RTSP aceita **um único slot de sessão pendente** (`launch_event`,
-  `src/rtsp.cpp:590-598`), o que favorece multiplexar N fluxos independentes numa conexão
-  em vez de N sessões de transporte separadas. O control stream já é indexado por tipo
-  (`IDX_INPUT_DATA=5` etc., `src/stream.cpp:39-54`) e é o canal natural para as mensagens
-  novas do Hermes.
+- **Uma sessão de controle/transporte por cliente↔Mac, com N fluxos de janela
+  independentes multiplexados.** Cada janela mantém captura própria (`SCStream`),
+  encoder próprio, orçamento próprio de fps/bitrate/resolução, roteamento de input
+  próprio (`windowId`), estado e telemetria próprios.
+- **Multiplexar é detalhe de transporte, nunca de produto:** cada fluxo dentro da
+  sessão continua sendo uma sessão de janela isolada. Isso **não** pode virar um fluxo
+  de display compartilhado entre janelas.
+- Evidência (ver [`spike-0-results.md`](spike-0-results.md)):
+  - captura: 2 `SCStream`s simultâneas por janela entregam ~28–29 fps cada (~57 fps
+    agregados), 0 dropped; janela coberta continua a ~29 fps e isolada;
+  - Sunshine: o RTSP aceita **um único slot de sessão pendente** (`launch_event`,
+    `src/rtsp.cpp:590-598`), o que torna N sessões RTSP separadas caras e disputadas;
+    o control stream já é indexado por tipo (`IDX_INPUT_DATA=5` etc.,
+    `src/stream.cpp:39-54`) e é o canal natural para as mensagens novas (ADR-004).
+- N sessões de transporte separadas foi descartado (slot único de RTSP, pareamento/cifra
+  repetidos por janela); a decisão será validada ponta a ponta na Fase 1 (1 janela e
+  depois 2 janelas).
 - No demo (`MockEngine`), cada janela já tem seu próprio `WindowStream` e sua própria
   telemetria (`fps`, `latência` por janela), e a tela **Em execução** abre um card por
   janela com controles independentes. A evolução para `WindowSession` explícita no domínio
@@ -146,6 +147,76 @@ quando a fase correspondente chega (Window na Fase 1/2, Clipboard na 3, Transfer
   `MockEngine` gera o mesmo descritor, guarda os atalhos em `localStorage`
   (`hermes.demoShortcuts`) e a UI deixa explícito que o `.desktop` foi apenas simulado.
 
+### ADR-008 — Resolução, DPI e redimensionamento de janela
+
+- **Captura em pixels nativos, sempre.** O tamanho de captura é
+  `frame(pt) × backingScaleFactor` da tela onde a janela está (Retina 2×: ex. 700×468 pt
+  → 1404×936 px). Nunca dar upscale no `SCStream`. Usar
+  `SCContentFilter.pointPixelScale × contentRect` (macOS 14+) — o `SCDisplay.width`
+  retornou points no macOS 27.2.1 (ver Spike 0).
+- **Um único escalonamento, na GPU do cliente**, quando o tamanho da janela local difere
+  do capturado; letterbox quando o aspecto mudar. Texto nítido: preferir 4:4:4 e bitrate
+  alto quando o cliente suportar.
+- **Minimizar no cliente Ubuntu:** é local — pausa decode/render, mantém heartbeat e
+  pede um IDR ao restaurar. Minimizar no Mac (`miniaturize`) corta o stream (Spike 0).
+- **Maximizar:** negociação de tamanho — o cliente envia os pixels físicos desejados; o
+  servidor redimensiona a janela no Mac via Accessibility (points = px / escala), o app
+  refaz o layout e o servidor reconfigura `SCStream`/encoder e força keyframe.
+  **Fallback** (sem Acessibilidade ou app que não redimensiona): só escalar no cliente
+  com letterbox. A escala deve derivar do display da janela, não só da tela principal.
+- **Pendente de validação no Mac:** resize via AX e reconfiguração do stream sem
+  derrubar a sessão (exige permissão de Acessibilidade, ainda não concedida).
+
+### ADR-009 — Diálogos, modais e entrada segura (fallback do Risco A)
+
+- **Captura isolada é o caminho principal** (popups do mesmo processo aparecem: menus,
+  menu de contexto, sheet, popover). **Não aparecem**: janelas modais separadas do app
+  (`NSAlert` L8), tooltips (não observado) e diálogos de outros processos (sistema).
+- **Watcher de diálogos** (`DialogWatcher.swift` no Spike 0; porta para o fork do
+  Sunshine na Fase 1): detecta via `CGWindowList` janelas de sistema (agentes de
+  autenticação têm prioridade) e modais do app (mesmo PID, janela diferente da principal,
+  `layer` 1..99, `alpha > 0.05`, tamanho mínimo). Pode haver mais de um diálogo ativo,
+  cada um com sua captura.
+- **Ordem de captura:** (1) se a janela do diálogo for capturável isoladamente pelo
+  ScreenCaptureKit, capturar a **janela do diálogo** (pixels nativos, alfa, encoder nunca
+  vê a tela); (2) fallback: capturar o **display inteiro** em pixels nativos e **recortar
+  no servidor antes do encoder** (nunca enviar a tela inteira nem confiar no cliente para
+  recortar). O recorte usa bounds reais da janela (não centro fixo), pares e limitados ao
+  display; para janelas com margem de sombra, refinar com `AXPosition`/`AXSize` (exige
+  Acessibilidade) ou máscara — validado no Spike 0 que `SecurityAgent` tem bounds exatos
+  e `NSAlert` tem margem no crop por display.
+- **Diagnóstico:** detecção por heurística de dono/layer/PID, validada no macOS 27.2.1.
+  Accessibility (`AXModal`, `AXDialog`, `AXSecureTextField`) entra como enriquecimento
+  quando concedida. Painéis fora do processo (ex.: `OpenAndSavePanelService` de
+  abrir/salvar) precisam ser mapeados na Fase 1. Durante o prompt do `SecurityAgent`, o
+  `CGWindowList` `onScreenOnly` esconde outras janelas (escudo) — manter diálogos já
+  conhecidos até a janela deixar de existir.
+- **Exibição no cliente:** o recorte aparece em destaque (card/overlay) com o tamanho
+  real da janela; o cliente só vê o diálogo, nunca o fundo da tela. Alertas estáticos
+  geram frames `idle` na captura por janela: o servidor mantém o último frame completo.
+- **Entrada e Secure Input:** `IsSecureEventInputEnabled()` é consultado antes de
+  encaminhar input; se ligado, o cliente entra em **somente leitura** com o aviso
+  “ação necessária no Mac”. Validado no Spike 0 que o macOS liga Secure Input enquanto
+  o prompt de senha está aberto. Autenticação acontece sempre no Mac; Hermes nunca
+  captura, loga ou encaminha senha. Input sintético em diálogos com Secure Input não
+  foi validado (sem Acessibilidade): tratar como bloqueado.
+- **Privacidade:** diálogos do sistema são **opt-in** e conservadores; não persistir
+  frames (só metadados), limpar buffers, não logar conteúdo.
+
+### ADR-010 — Visibilidade da janela no Mac (ocultação e display virtual)
+
+- O Spike 0 mostrou que **janela coberta** (por outras janelas do Mac) continua sendo
+  capturada isolada a ~29 fps, sem perda — é o caso normal e desejado: o usuário pode
+  trabalhar na frente enquanto o Hermes transmite janelas atrás.
+- Ocultar a janela da tela física **não é viável** com APIs públicas mantendo tempo real:
+  fora da tela → throttle (~1 fps); `miniaturize` congela; `orderOut` derruba o stream
+  (-3808); `alpha 0` → frames pretos; tela bloqueada → 0 frames. Sessões gráficas
+  separadas não existem no macOS (um único WindowServer); Spaces não resolvem.
+- **Decisão:** v1 mantém a janela **visível no Mac** (pode ficar coberta), com a
+  limitação documentada no README e na tela de permissões. “Modo headless” com display
+  virtual (`CGVirtualDisplay`, API privada) fica adiado/experimental e só entra se houver
+  decisão explícita posterior.
+
 ## Topologia de repositórios (proposta)
 
 ```
@@ -171,7 +242,7 @@ Hermes referencia commits/tags deles nos scripts de build.
 
 | Fase | Entrega | Critério |
 |---|---|---|
-| **Spike 0** | Utilitário Swift + relatório `docs/spike-0-results.md` | Risco A e B respondidos com código rodando no Mac |
+| **Spike 0** | Utilitário Swift + relatório `docs/spike-0-results.md` | ✅ concluído em 2026-12-22: Riscos A e B respondidos com código rodando no Mac + fallback de diálogos validado |
 | **1** | Fork Sunshine compilando no Mac; captura 1 janela; Moonlight no Ubuntu recebe; mouse/teclado na janela | Usar um app do Mac no Ubuntu com latência aceitável + teste manual |
 | **2** | Lista de janelas, multi-janela, janela nativa no cliente, estado sincronizado; casca React + i18n | Abrir/fechar/minimizar/focar espelhados; título igual |
 | **3** | Clipboard two-way (texto → imagem), anti-loop, toggle | Copiar/colar nos dois sentidos sem eco; desligar funciona |

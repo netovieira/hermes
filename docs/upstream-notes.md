@@ -47,6 +47,11 @@ será **estendido por patch cirúrgico**, não substituído (ADR-001 e ADR-002).
   **uma sessão de controle com N fluxos multiplexados**, ou estender o slot para uma fila
   indexada por `windowId`. A decisão fica registrada em `docs/architecture.md` (ADR-005)
   depois dos números do Spike 0.
+- **Decisão (Spike 0, 2026-12-22):** **uma sessão de controle/transporte por cliente
+  com N fluxos de janela independentes multiplexados** (ver ADR-005 e
+  `docs/spike-0-results.md`). Captura: 2 `SCStream`s por janela a ~28–29 fps cada,
+  agregado ~57 fps, 0 dropped. N sessões RTSP separadas foram descartadas pelo slot
+  único.
 
 ### Protocolo — control stream indexado
 
@@ -90,8 +95,8 @@ será **estendido por patch cirúrgico**, não substituído (ADR-001 e ADR-002).
 
 ## O que ainda precisa ser confirmado (no Mac ou no fork)
 
-1. Comportamento real de duas sessões RTSP concorrentes no Sunshine (o slot único é
-   limitação de parede ou apenas fila de pareamento?).
+1. Comportamento real de duas sessões RTSP concorrentes no Sunshine (a decisão já foi
+   por multiplexação; validar o pipeline multiplexado ponta a ponta na Fase 1).
 2. Custo de codificar N janelas simultâneas com VideoToolbox (`vt_encoder.mm`) e o ganho
    do encoder compartilhado vs. um por janela.
 3. Disponibilidade/peso de `Qt WebEngine` nos alvos de empacotamento do `moonlight-qt`.
