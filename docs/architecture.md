@@ -1,0 +1,110 @@
+# Arquitetura do Hermes
+
+Documento vivo. Toda decisão aqui deriva de `plano-hermes.md` + instruções do autor do
+projeto (DDD no código novo, comentários em pt-BR, identificadores em inglês, UI React
+multi-idioma, motores forkados por baixo).
+
+## Decisões (ADRs resumidos)
+
+### ADR-001 — Motores forkados, Hermes como casca
+
+- **Servidor**: fork do **Sunshine** (C++), com patches cirúrgicos para capturar janela
+  isolada (ScreenCaptureKit), rotear entrada por janela e estender o protocolo.
+- **Clientes**: fork do **Moonlight** (`moonlight-qt` no desktop; `moonlight-android` e
+  `moonlight-ios` na Fase 5) + `moonlight-common-c` como biblioteca de protocolo.
+- **Hermes** (este repo) é dono do que é novo: Spike 0, protocolo estendido como fonte
+  única de verdade, contextos de domínio novos, casca React/Tailwind/shadcn, i18n,
+  scripts de build/empacotamento e documentação.
+- Licença: **GPLv3** em todo o projeto (compatível com Sunshine/Moonlight).
+
+### ADR-002 — Motor como pacote, não como código importado
+
+- O motor é consumido como **artefato de build + fronteira de processo/ponte** (sidecar
+  ou bridge nativa), nunca reimplementado e nunca com C++ importado direto na UI.
+- Pela fronteira passa só o **plano de controle**: descoberta, pareamento, catálogo de
+  janelas, foco/minimizar/fechar, clipboard, transferências, configurações.
+- **Vídeo, decode, render e captura de input ficam no motor nativo** (latência).
+- No servidor Sunshine a fronteira é natural (já é daemon com API). No cliente, a ponte
+  exata (Qt WebEngine dentro do fork × bridge nativa) é decidida com evidência na Fase 1/2.
+- Se um componente do upstream se mostrar inadequado, troca-se só ele (estrangulamento),
+  nunca o motor inteiro.
+
+### ADR-003 — DDD no código novo do Hermes
+
+DDD se aplica aos **contextos delimitados que o Hermes cria**. O código do upstream
+continua no estilo do upstream; nossos patches nele são adaptadores finos.
+
+| Contexto | Responsabilidade | Agregado / VOs principais |
+|---|---|---|
+| **Device Discovery** | Macs e clientes visíveis na rede, presença, capacidades | `Device`, `DeviceEndpoint`, `DeviceCapabilities` |
+| **Session** | Conexão de controle, estados (idle→connecting→streaming→degraded→closed), vínculo janela→fluxo | `Session` |
+| **Window** | Catálogo e estado das janelas remotas; sincronização de título, bounds, foco, minimizar/restaurar | `RemoteWindow`, `WindowBounds`, mapeamento de coordenadas (Retina) |
+| **Clipboard** | Política (ligado/desligado, texto/imagem), proteção contra loop de eco | `ClipboardPolicy`, `ClipboardEntry`, `LoopGuard` |
+| **Transfer** | Compartilhar com Hermes: oferta → aceite/recusa → progresso → conclusão | `FileTransfer` (máquina de estados) |
+| **Input Routing** | Traduzir mouse/teclado/toque do cliente para a janela e coordenadas corretas | value objects + `CoordinateMapper` |
+
+Regras: agregados publicam eventos; casos de uso orquestram; portas (interfaces) isolam
+infraestrutura; nada de framework dentro do domínio. Os contextos são implementados
+quando a fase correspondente chega (Window na Fase 1/2, Clipboard na 3, Transfer na 4).
+
+### ADR-004 — Protocolo: uma fonte de verdade
+
+- Reaproveitar o protocolo Sunshine/Moonlight onde der; estender com mensagens novas:
+  lista de janelas (id, título, app, tamanho), janela aberta/fechada, minimizada/restaurada,
+  título/tamanho/foco alterados, pedidos para abrir/fechar/minimizar, clipboard (texto/imagem),
+  arquivo (oferta, aceite, recusa, progresso, conclusão).
+- Cada fluxo de vídeo carrega o `windowId` ao qual pertence.
+- A definição das mensagens novas vive em **um único schema/IDL** no repo Hermes, com
+  geração de bindings para C++ (servidor/clientes) e TypeScript (casca). Sem duplicar
+  estrutura de mensagem em cada linguagem.
+- Handshake negocia versão do protocolo e capacidades (`multi-window`, `clipboard-text`,
+  `clipboard-image`, `file-transfer`, `touch-input`, `window-controls`).
+
+### ADR-005 — Múltiplas janelas: decisão pós-Spike 0
+
+- A captura (N `SCStream`s simultâneas) é validada pelo Spike 0.
+- A escolha entre **uma sessão por janela** e **uma conexão com N fluxos multiplexados**
+  será tomada com base nos números do Spike 0 + leitura do código do Sunshine
+  (limite de sessões, pipeline de encode). A decisão final é registrada aqui.
+
+### ADR-006 — Interface
+
+- Casca React + TypeScript + TailwindCSS + shadcn/ui, i18n com **pt-BR, inglês e espanhol**.
+- Identidade THEROVERSE (ver `DESIGN.md`): cosmos escuro, `Space Grotesk` + `Plus Jakarta
+  Sans` + `JetBrains Mono`, zona espectral exclusiva do Hermes em carmim `#F43F5E`.
+- Método: skill `impeccable` (Operate; `PRODUCT.md` + `DESIGN.md`; verificação renderizada;
+  estados vazios/erro/carregando; `prefers-reduced-motion`; contraste AA).
+
+## Topologia de repositórios (proposta)
+
+```
+/projects/hermes                  → repo theroverse/hermes
+├── PRODUCT.md / DESIGN.md        → produto e sistema visual (impeccable)
+├── plano-hermes.md               → plano original
+├── docs/                         → arquitetura, resultados do spike, setup do Mac
+├── spikes/spike0-window-capture/ → utilitário Swift do Spike 0
+├── apps/desktop/                 → casca React (a partir da Fase 2, sobre contrato do motor)
+├── packages/                     → protocolo (fonte única), domínio, i18n (quando a fase pedir)
+└── scripts/                      → build/empacotamento
+
+Fork 1: theroverse/Sunshine          → servidor macOS (captura por janela + protocolo)
+Fork 2: theroverse/moonlight-qt      → cliente desktop (engine + ponte para a casca React)
+Fork 3: theroverse/moonlight-android → Fase 5
+Fork 4: theroverse/moonlight-ios     → Fase 5
+```
+
+Os forks ficam em repositórios próprios para facilitar rebase com o upstream; o repo
+Hermes referencia commits/tags deles nos scripts de build.
+
+## Fases e critérios de saída
+
+| Fase | Entrega | Critério |
+|---|---|---|
+| **Spike 0** | Utilitário Swift + relatório `docs/spike-0-results.md` | Risco A e B respondidos com código rodando no Mac |
+| **1** | Fork Sunshine compilando no Mac; captura 1 janela; Moonlight no Ubuntu recebe; mouse/teclado na janela | Usar um app do Mac no Ubuntu com latência aceitável + teste manual |
+| **2** | Lista de janelas, multi-janela, janela nativa no cliente, estado sincronizado; casca React + i18n | Abrir/fechar/minimizar/focar espelhados; título igual |
+| **3** | Clipboard two-way (texto → imagem), anti-loop, toggle | Copiar/colar nos dois sentidos sem eco; desligar funciona |
+| **4** | Compartilhar com Hermes (menu do sistema), escolha de dispositivo, aceite no destino, progresso | Aceite obrigatório; recusa não transfere nada |
+| **5** | Clientes Android e iOS (Moonlight Android/iOS), toque, teclado, controle | App do Mac usado no celular/tablet |
+| **6** | Redimensionamento, ícone do app, descoberta automática, reconexão, instaladores | `.dmg`, `.deb`, `.rpm`, `.exe` instalando e rodando |
+| **7** | Repositório público GPLv3, README, GitHub Pages, entrada no THEROVERSE, issues | Página publicada e issues abertas |

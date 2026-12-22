@@ -1,0 +1,26 @@
+# Dependências e build JS/TS (fases futuras)
+node_modules/
+dist/
+.vite/
+
+# Swift / Xcode (Spike 0)
+spikes/**/.build/
+spikes/**/.swiftpm/
+spikes/**/DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# Artefatos gerados pelo Spike 0 (vídeos, listas, summaries)
+spikes/**/out/
+spikes/**/*.mov
+out/
+
+# macOS
+.DS_Store
+
+# Ambiente e logs
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
