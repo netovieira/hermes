@@ -1,0 +1,313 @@
+@import "tailwindcss";
+
+/*
+ * Tokens do Hermes — derivados da identidade THEROVERSE (ver DESIGN.md).
+ * Zona espectral exclusiva do Hermes: carmim (#f43f5e).
+ * Neutros tintados de azul-noite; estados usam cores semânticas próprias.
+ */
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-void: #070b14;
+  --color-base: #0b0f17;
+  --color-surface: #090e1a;
+  --color-raised: #0c1220;
+  --color-inset: #050811;
+  --color-line: #1e293b;
+  --color-line-strong: #334155;
+
+  --color-ink: #f1f5f9;
+  --color-ink-soft: #cbd5e1;
+  --color-ink-muted: #94a3b8;
+  --color-ink-faint: #64748b;
+
+  --color-hermes: #f43f5e;
+  --color-hermes-deep: #be123c;
+  --color-hermes-soft: #fda4af;
+  --color-hermes-night: #220a12;
+
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-bad: #ef4444;
+  --color-info: #38bdf8;
+
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-void);
+  }
+
+  body {
+    @apply bg-void text-ink font-sans antialiased;
+    min-height: 100vh;
+    font-feature-settings: "ss01" on;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--color-hermes) 30%, transparent);
+    color: var(--color-hermes-soft);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-hermes);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  /* Barras de rolagem no tom do cosmos, não o padrão do navegador. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--color-line);
+    border-radius: 999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--color-line-strong);
+  }
+
+  code,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
+  }
+}
+
+@layer utilities {
+  /* Rótulo de metadado do sistema (mono, caixa alta, tracking largo). */
+  .label-mono {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Texto com brilho sutil de marca — usado só no título do onboarding. */
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  /* Fundo cosmos: grade pontilhada bem discreta + halo carmim no topo. */
+  .cosmos-bg {
+    background-image:
+      radial-gradient(ellipse 70% 45% at 50% -10%, color-mix(in srgb, var(--color-hermes) 13%, transparent), transparent 70%),
+      radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--color-line) 65%, transparent) 1px, transparent 0);
+    background-size: 100% 100%, 28px 28px;
+  }
+}
+
+/* ---------- Movimento: gramática "atravessar" ---------- */
+
+@keyframes hermes-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hermes-draw {
+  from {
+    stroke-dashoffset: var(--draw-length, 200);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Varredura do portal: usada em SVG (unidades do viewBox). */
+@keyframes hermes-portal-sweep {
+  0% {
+    transform: translateY(46px);
+    opacity: 0;
+  }
+  20%,
+  72% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-46px);
+    opacity: 0;
+  }
+}
+
+@keyframes hermes-signal {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+@keyframes hermes-dash-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+@keyframes hermes-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes hermes-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hermes-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+@keyframes hermes-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes hermes-sheet-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes hermes-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes hermes-caret {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-overlay-in {
+  animation: hermes-overlay-in 0.18s ease-out both;
+}
+
+.animate-sheet-in {
+  animation: hermes-sheet-in 0.24s var(--ease-out-expo) both;
+}
+
+.animate-panel-in {
+  animation: hermes-panel-in 0.2s var(--ease-out-expo) both;
+}
+
+.animate-caret {
+  animation: hermes-caret 1.1s steps(1) infinite;
+}
+
+.animate-fade-up {
+  animation: hermes-fade-up 0.42s var(--ease-out-expo) both;
+}
+
+.animate-draw {
+  stroke-dasharray: var(--draw-length, 200);
+  animation: hermes-draw 1.1s var(--ease-out-expo) both;
+}
+
+.animate-portal-sweep {
+  animation: hermes-portal-sweep 2.6s ease-in-out infinite;
+}
+
+.animate-signal {
+  animation: hermes-signal 2.4s ease-out infinite;
+}
+
+.animate-dash-flow {
+  animation: hermes-dash-flow 1.2s linear infinite;
+}
+
+.animate-breathe {
+  animation: hermes-breathe 2.6s ease-in-out infinite;
+}
+
+.animate-spin-slow {
+  animation: hermes-spin-slow 9s linear infinite;
+}
+
+.animate-indeterminate {
+  animation: hermes-indeterminate 1.4s ease-in-out infinite;
+}
+
+/* Respeita a preferência do sistema e o toggle "Reduzir movimento" nas configurações. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-reduce-motion="true"] *,
+[data-reduce-motion="true"] *::before,
+[data-reduce-motion="true"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}

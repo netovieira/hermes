@@ -29,6 +29,7 @@ devolvendo mouse, teclado, toque e comandos de janela.
 
 | Etapa | Status |
 |---|---|
+| Casca React (plano de controle, **modo demonstração**) | ✅ telas, i18n pt-BR/en/es, identidade THEROVERSE e porta `HermesEngine` com `MockEngine` em `apps/desktop/` |
 | Spike 0 — captura de janela isolada (Risco A) e múltiplas janelas (Risco B) | 🔄 código pronto em `spikes/spike0-window-capture/`; falta rodar no Mac |
 | Fase 1 — fork do Sunshine + 1 janela no cliente Ubuntu | ⏳ bloqueada pelo Spike 0 |
 | Fases 2–7 | ⏳ ver `plano-hermes.md` e `docs/architecture.md` |
@@ -39,11 +40,31 @@ devolvendo mouse, teclado, toque e comandos de janela.
 plano-hermes.md                  plano detalhado de implementação
 PRODUCT.md / DESIGN.md           verdade do produto e sistema visual (skill impeccable)
 docs/architecture.md             ADRs, contextos DDD, protocolo, topologia
+docs/upstream-notes.md           achados do código do Sunshine e do Moonlight-qt
 docs/mac-setup.md                como preparar o MacBook (Xcode, SSH, permissões)
 docs/spike-0-results.md          modelo para registrar os resultados do Spike 0
+apps/desktop/                    casca React (plano de controle; hoje com MockEngine)
 spikes/spike0-window-capture/    utilitário Swift (CGWindowList + ScreenCaptureKit + AVAssetWriter)
 scripts/mac/check-environment.sh diagnóstico do Mac
 ```
+
+## Casca React (modo demonstração)
+
+A interface do plano de controle roda hoje no navegador com dados simulados
+(`MockEngine`), atrás da porta `HermesEngine` — o motor nativo (Sunshine + Moonlight)
+substitui a implementação sem mudar as telas.
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run typecheck
+npm run build
+```
+
+Requisitos: Node.js ≥ 20. Fluxo para explorar: **Dispositivos** → conceder as permissões
+simuladas → **Conectar** → **Janelas** → abrir/focar/minimizar/fechar → **Em execução**,
+**Compartilhar** (oferta com aceite, pedido recebido simulado) e **Configurações**
+(clipboard, idioma, reduzir movimento).
 
 ## Spike 0 — como rodar (no Mac)
 

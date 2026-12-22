@@ -66,6 +66,12 @@ quando a fase correspondente chega (Window na Fase 1/2, Clipboard na 3, Transfer
 - A escolha entre **uma sessão por janela** e **uma conexão com N fluxos multiplexados**
   será tomada com base nos números do Spike 0 + leitura do código do Sunshine
   (limite de sessões, pipeline de encode). A decisão final é registrada aqui.
+- Leitura inicial do Sunshine (2026-12-22; ver [`upstream-notes.md`](upstream-notes.md)):
+  o servidor RTSP aceita **um único slot de sessão pendente** (`launch_event`,
+  `src/rtsp.cpp:590-598`), o que favorece **uma sessão com N fluxos multiplexados** em vez
+  de N sessões independentes. O control stream já é indexado por tipo
+  (`IDX_INPUT_DATA=5` etc., `src/stream.cpp:39-54`) e é o canal natural para as mensagens
+  novas do Hermes.
 
 ### ADR-006 — Interface
 
@@ -74,6 +80,16 @@ quando a fase correspondente chega (Window na Fase 1/2, Clipboard na 3, Transfer
   Sans` + `JetBrains Mono`, zona espectral exclusiva do Hermes em carmim `#F43F5E`.
 - Método: skill `impeccable` (Operate; `PRODUCT.md` + `DESIGN.md`; verificação renderizada;
   estados vazios/erro/carregando; `prefers-reduced-motion`; contraste AA).
+- **Protótipo de controle atual** (`apps/desktop/`): a casca já roda com um motor simulado
+  (`MockEngine`, "modo demonstração") atrás da porta `HermesEngine`, sem tocar no caminho
+  quente de vídeo/input. Estrutura em camadas:
+  - `src/domain/` — contextos DDD (discovery, session, window, clipboard, transfer);
+  - `src/application/` — porta `HermesEngine`, providers React (Hermes, Settings, Navigation);
+  - `src/infrastructure/` — `MockEngine` (substituído pela ponte nativa nas Fases 2–4);
+  - `src/components/` + `src/features/` — UI (primitivos shadcn/Radix, marca, telas);
+  - `src/locales/` + `src/lib/i18n.ts` — pt-BR, en, es (en/es tipados contra o catálogo pt-BR).
+  O motor real entra trocando apenas a implementação de `HermesEngine`; nenhuma tela muda.
+  Rodar: `npm install && npm run dev` (build: `npm run build`; tipos: `npm run typecheck`).
 
 ## Topologia de repositórios (proposta)
 
