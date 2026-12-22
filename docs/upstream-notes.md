@@ -111,3 +111,13 @@ será **estendido por patch cirúrgico**, não substituído (ADR-001 e ADR-002).
 - Python usado na configuração do CMake: `3.12.16` (`/opt/homebrew/bin/python3.12`, via `brew install python@3.12`). Dependência de build apenas, não entra no produto final.
 - Configuração: `cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DPython_EXECUTABLE=/opt/homebrew/bin/python3.12 ..`
 - Build: `ninja` — 182/182 passos, `Sunshine.app/Contents/MacOS/Sunshine` (Mach-O arm64, ~29 MB) e `tests/test_sunshine` gerados sem erros. Nenhuma modificação aplicada ao fonte.
+
+### Patch cirúrgico — captura por janela (SCContentFilter initWithDesktopIndependentWindow:)
+
+- Arquivos alterados: `src/platform/macos/sc_capture.h` e `src/platform/macos/sc_capture.mm`.
+- Mudança aditiva: o caminho de display existente (`initWithDisplay:` / `newContentFilterWithDisplay:`) permanece intacto.
+- Novo inicializador `-initWithWindow:frameRate:` (macOS 13+): monta `SCContentFilter` via `initWithDesktopIndependentWindow:` para capturar **apenas** a janela escolhida, sem expor o resto da tela.
+- Novo método de classe `+windowNames`: enumera janelas capturáveis do `SCShareableContent` (id, title, bundleIdentifier, ownerName, bounds) para o catálogo de aplicativos do Hermes.
+- `captureVideoWithCursor:` seleciona o filtro de janela quando `isWindowCapture` está ativo, senão usa o filtro de display original.
+- Build com o patch: `ninja` — compila `Sunshine.app` e `tests/test_sunshine` sem erros (Mach-O arm64, ~29 MB). Nenhuma regressão no caminho de display.
+
