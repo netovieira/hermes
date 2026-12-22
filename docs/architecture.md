@@ -37,7 +37,7 @@ continua no estilo do upstream; nossos patches nele são adaptadores finos.
 | Contexto | Responsabilidade | Agregado / VOs principais |
 |---|---|---|
 | **Device Discovery** | Macs e clientes visíveis na rede, presença, capacidades | `Device`, `DeviceEndpoint`, `DeviceCapabilities` |
-| **Session** | Conexão de controle, estados (idle→connecting→streaming→degraded→closed), vínculo janela→fluxo | `Session` |
+| **Session** | Conexão de controle + sessões de janela independentes (uma por janela transmitida), estados (idle→connecting→streaming→degraded→closed) | `Session`, `WindowSession` |
 | **Window** | Catálogo e estado das janelas remotas; sincronização de título, bounds, foco, minimizar/restaurar | `RemoteWindow`, `WindowBounds`, mapeamento de coordenadas (Retina) |
 | **Clipboard** | Política (ligado/desligado, texto/imagem), proteção contra loop de eco | `ClipboardPolicy`, `ClipboardEntry`, `LoopGuard` |
 | **Transfer** | Compartilhar com Hermes: oferta → aceite/recusa → progresso → conclusão | `FileTransfer` (máquina de estados) |
@@ -61,18 +61,44 @@ quando a fase correspondente chega (Window na Fase 1/2, Clipboard na 3, Transfer
 - Handshake negocia versão do protocolo e capacidades (`multi-window`, `clipboard-text`,
   `clipboard-image`, `file-transfer`, `touch-input`, `window-controls`).
 
-### ADR-005 — Múltiplas janelas: decisão pós-Spike 0
+### ADR-005 — Múltiplas janelas: sessão independente por janela
 
-- A captura (N `SCStream`s simultâneas) é validada pelo Spike 0.
-- A escolha entre **uma sessão por janela** e **uma conexão com N fluxos multiplexados**
-  será tomada com base nos números do Spike 0 + leitura do código do Sunshine
-  (limite de sessões, pipeline de encode). A decisão final é registrada aqui.
+**Requisito de produto (não negociável):** cada janela remota aberta no cliente é uma
+**sessão independente de janela** — não é espelho de tela nem recorte de um fluxo único.
+
+- Cada janela tem **captura própria** (um `SCStream` por janela), **encode próprio**,
+  **orçamento próprio de fps/bitrate/resolução**, **roteamento de input próprio** (todo
+  evento carrega o `windowId`), **estado de janela próprio** (foco, minimizar, restaurar,
+  fechar, título, bounds) e **telemetria própria**.
+- Abrir, minimizar, fechar ou ocupar uma janela no cliente **não pausa, não rouba foco e
+  não divide o fluxo de vídeo** com as outras. No cliente, cada uma aparece como janela
+  nativa separada, com sua própria sessão de vídeo/entrada.
+- O que o upstream tem hoje: o Sunshine/Moonlight original foi feito para **uma sessão de
+  display**. Por isso a Fase 1/2 estende o protocolo para N fluxos identificados por
+  `windowId` e o cliente abre N janelas nativas, cada uma assinando só o seu fluxo.
+
+**Decisão de transporte (em aberto até o Spike 0):**
+
+- A captura (N `SCStream`s simultâneas) é validada pelo Spike 0 (Risco B: duas janelas ao
+  mesmo tempo, interação e foco independentes).
+- A escolha entre **N sessões de transporte separadas** (uma conexão por janela) e **N
+  fluxos lógicos independentes multiplexados numa conexão de controle** será tomada com
+  base nos números do Spike 0 + pipeline de encode do Sunshine. A decisão final é
+  registrada aqui.
+- **Multiplexar é detalhe de transporte, nunca de produto:** se o Sunshine obrigar a um
+  único canal, cada fluxo dentro dele continua sendo uma sessão de janela isolada (encoder,
+  input, budget e estado próprios). Isso **não** pode virar um fluxo de display
+  compartilhado entre janelas.
 - Leitura inicial do Sunshine (2026-12-22; ver [`upstream-notes.md`](upstream-notes.md)):
   o servidor RTSP aceita **um único slot de sessão pendente** (`launch_event`,
-  `src/rtsp.cpp:590-598`), o que favorece **uma sessão com N fluxos multiplexados** em vez
-  de N sessões independentes. O control stream já é indexado por tipo
+  `src/rtsp.cpp:590-598`), o que favorece multiplexar N fluxos independentes numa conexão
+  em vez de N sessões de transporte separadas. O control stream já é indexado por tipo
   (`IDX_INPUT_DATA=5` etc., `src/stream.cpp:39-54`) e é o canal natural para as mensagens
   novas do Hermes.
+- No demo (`MockEngine`), cada janela já tem seu próprio `WindowStream` e sua própria
+  telemetria (`fps`, `latência` por janela), e a tela **Em execução** abre um card por
+  janela com controles independentes. A evolução para `WindowSession` explícita no domínio
+  acompanha a Fase 2.
 
 ### ADR-006 — Interface
 
