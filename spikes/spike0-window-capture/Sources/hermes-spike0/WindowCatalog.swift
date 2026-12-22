@@ -73,6 +73,15 @@ enum WindowCatalog {
             let cgTitle = (cg?[kCGWindowName as String] as? String) ?? ""
             let cgOwner = (cg?[kCGWindowOwnerName as String] as? String) ?? ""
 
+            // `SCWindow.isActive` só existe a partir do macOS 13.1; o pacote declara
+            // macOS 13.0 como mínimo, então degradamos para "desconhecido" (false).
+            let active: Bool
+            if #available(macOS 13.1, *) {
+                active = window.isActive
+            } else {
+                active = false
+            }
+
             records.append(
                 WindowRecord(
                     id: window.windowID,
@@ -86,7 +95,7 @@ enum WindowCatalog {
                     height: Double(frame.height),
                     onScreen: window.isOnScreen,
                     shareable: true,
-                    active: window.isActive
+                    active: active
                 )
             )
         }
