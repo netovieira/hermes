@@ -1,49 +1,32 @@
-import Cocoa
+import Foundation
 import os.log
 
 /// Ponto de entrada do servidor Hermes no macOS.
 ///
 /// O app Hermes é um aplicativo nativo macOS distribuído como `.dmg`. Ele
 /// vincula o motor Sunshine (fork) como biblioteca estática (`libhermes_engine.a`)
-/// e expõe a porta HermesEngine para a casca React (plano de controle).
+/// e expõe a porta HermesEngine para a camada de controle.
 ///
 /// As permissões de macOS (Gravação de Tela e Acessibilidade) são concedidas
 /// ao Hermes.app — nunca ao Sunshine como processo separado, porque não existe
 /// processo separado do Sunshine.
 @main
-struct HermesServerApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+struct HermesServerApp {
 
-    var body: some Scene {
-        Settings {
-            EmptyView()
-        }
-    }
-}
+    static let log = OSLog(subsystem: "dev.theroverse.hermes.server", category: "App")
 
-/// Delegado do aplicativo. Gerencia o ciclo de vida do motor Hermes.
-final class AppDelegate: NSObject, NSApplicationDelegate {
-
-    private let log = OSLog(subsystem: "dev.theroverse.hermes.server", category: "AppDelegate")
-    private var engineBridge: HermesEngineBridge?
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    static func main() {
         os_log(.info, log: log, "Hermes server iniciando")
 
-        // O motor Sunshine é vinculado estaticamente; a ponte Obj-C++ expõe
-        // a API C hermes_engine_* para a camada Swift.
-        engineBridge = HermesEngineBridge()
-
         do {
-            try engineBridge?.start()
+            try HermesEngineBridge().start()
             os_log(.info, log: log, "Motor Hermes iniciado com sucesso")
+
+            // Mantém o processo vivo enquanto o servidor está rodando.
+            // Em produção, isso será substituído por um run loop ou serviço em background.
+            RunLoop.current.run()
         } catch {
             os_log(.error, log: log, "Falha ao iniciar o motor Hermes: %{public}@", error.localizedDescription)
         }
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        os_log(.info, log: log, "Hermes server encerrando")
-        engineBridge?.stop()
     }
 }

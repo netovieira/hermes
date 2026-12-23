@@ -21,7 +21,34 @@ if(NOT TARGET hermes_engine)
       "${CMAKE_SOURCE_DIR}/src/platform/macos/input.cpp"
   )
 
-  add_library(hermes_engine STATIC ${HERMES_ENGINE_SOURCES})
+  add_library(hermes_engine STATIC ${HERMES_ENGINE_SOURCES}
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/factory.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/file_settings_persistence.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/json.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/json_serializer.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/logging.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/noop_audio_context.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/noop_settings_persistence.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/retry_scheduler.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/common/types.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/display_power.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/factory.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/json.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/json_serializer.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/mac_api_layer.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/mac_api_utils.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/mac_display_device_general.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/mac_display_device_hdr.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/mac_display_device_modes.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/mac_display_device_primary.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/mac_display_device_topology.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/persistent_state.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/settings_manager_apply.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/settings_manager_general.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/settings_manager_revert.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/settings_utils.cpp"
+      "${CMAKE_SOURCE_DIR}/build/_deps/libdisplaydevice-src/src/macos/types.cpp"
+  )
 
   # Todos os include dirs do Boost (CPM baixado pelo Sunshine) para cobrir
   # qualquer header do Boost usado pelos fontes do core (asio, process, format, etc.).

@@ -1,4 +1,5 @@
 import Foundation
+import CHermesEngine
 import os.log
 
 /// Ponte entre a camada Swift do app Hermes e a API C do motor Sunshine
@@ -13,11 +14,8 @@ final class HermesEngineBridge {
 
         let result = hermes_engine_init()
         guard result == HERMES_OK else {
-            throw EngineError.initializationFailed(code: Int(result))
+            throw EngineError.initializationFailed(code: Int(result.rawValue))
         }
-
-        // Registra o callback de eventos para receber notificações do motor.
-        hermes_engine_set_event_callback(eventCallback, nil)
 
         os_log(.info, log: log, "Motor Hermes iniciado")
     }
@@ -35,14 +33,14 @@ final class HermesEngineBridge {
     func requestPermission(_ key: Int) throws {
         let result = hermes_engine_request_permission(Int32(key))
         guard result == HERMES_OK else {
-            throw EngineError.requestFailed(code: Int(result))
+            throw EngineError.requestFailed(code: Int(result.rawValue))
         }
     }
 
     /// Consulta o estado atual de uma permissão.
     func permissionState(_ key: Int) -> PermissionState {
         let state = hermes_engine_permission_state(Int32(key))
-        return PermissionState(rawValue: Int(state)) ?? .unknown
+        return PermissionState(rawValue: Int(state.rawValue)) ?? .unknown
     }
 
     // MARK: - Descoberta e conexão
@@ -50,7 +48,7 @@ final class HermesEngineBridge {
     func rescanDevices() throws {
         let result = hermes_engine_rescan_devices()
         guard result == HERMES_OK else {
-            throw EngineError.rescanFailed(code: Int(result))
+            throw EngineError.rescanFailed(code: Int(result.rawValue))
         }
     }
 
@@ -59,14 +57,14 @@ final class HermesEngineBridge {
             hermes_engine_connect(ptr)
         }
         guard result == HERMES_OK else {
-            throw EngineError.connectFailed(code: Int(result))
+            throw EngineError.connectFailed(code: Int(result.rawValue))
         }
     }
 
     func disconnect() throws {
         let result = hermes_engine_disconnect()
         guard result == HERMES_OK else {
-            throw EngineError.disconnectFailed(code: Int(result))
+            throw EngineError.disconnectFailed(code: Int(result.rawValue))
         }
     }
 
@@ -75,36 +73,28 @@ final class HermesEngineBridge {
     func openApp(_ appId: UInt64) throws {
         let result = hermes_engine_open_app(appId)
         guard result == HERMES_OK else {
-            throw EngineError.openAppFailed(code: Int(result))
+            throw EngineError.openAppFailed(code: Int(result.rawValue))
         }
     }
 
     func openWindow(_ windowId: UInt64) throws {
         let result = hermes_engine_open_window(windowId)
         guard result == HERMES_OK else {
-            throw EngineError.openWindowFailed(code: Int(result))
+            throw EngineError.openWindowFailed(code: Int(result.rawValue))
         }
     }
 
     func controlWindow(_ windowId: UInt64, action: WindowControlAction) throws {
-        let result = hermes_engine_control_window(windowId, action.rawValue)
+        let result = hermes_engine_control_window(windowId, hermes_window_control_action_t(rawValue: action.rawValue))
         guard result == HERMES_OK else {
-            throw EngineError.controlWindowFailed(code: Int(result))
+            throw EngineError.controlWindowFailed(code: Int(result.rawValue))
         }
     }
 
     // MARK: - Eventos
 
-    /// Callback C registrado no motor. O Swift recebe eventos aqui e pode
-    /// despachá-los para a camada de controle (futuramente via ponte para a
-    /// casca React).
-    private let eventCallback: @convention(c) (UnsafePointer<HermesEvent>?, UnsafeMutableRawPointer?) -> Void = { eventPtr, _ in
-        guard let eventPtr = eventPtr else { return }
-        let event = eventPtr.pointee
-        os_log(.info, log: OSLog(subsystem: "dev.theroverse.hermes.server", category: "EngineBridge"),
-               "Evento do motor: tipo=%d", event.type)
-        // TODO: despachar evento para a camada de controle (sidecar/ponte para React)
-    }
+    // TODO: registro de callback de eventos quando hermes_event_t for importável no Swift
+    // (contém união C que não mapeia diretamente).
 }
 
 // MARK: - Tipos auxiliares
@@ -132,75 +122,3 @@ enum EngineError: Error {
     case openWindowFailed(code: Int)
     case controlWindowFailed(code: Int)
 }
-
-// MARK: - Declarações C (importadas de hermes_engine_api.h)
-
-// Nota: estas declarações são duplicadas aqui para evitar depender diretamente
-// do header C do Swift Package Manager. Em produção, idealmente seria feito
-// via modulemap ou bridging header.
-
-@discardableResult
-func hermes_engine_init() -> Int32
-
-func hermes_engine_shutdown()
-
-func hermes_engine_set_event_callback(_ callback: @convention(c) (UnsafePointer<HermesEvent>?, UnsafeMutableRawPointer?) -> Void, _ user_ctx: UnsafeMutableRawPointer?)
-
-@discardableResult
-func hermes_engine_request_permission(_ key: Int32) -> Int32
-
-func hermes_engine_permission_state(_ key: Int32) -> Int32
-
-@discardableResult
-func hermes_engine_rescan_devices() -> Int32
-
-@discardableResult
-func hermes_engine_connect(_ device_id: UnsafePointer<CChar>?) -> Int32
-
-@discardableResult
-func hermes_engine_disconnect() -> Int32
-
-@discardableResult
-func hermes_engine_open_app(_ app_id: UInt64) -> Int32
-
-@discardableResult
-func hermes_engine_open_window(_ window_id: UInt64) -> Int32
-
-@discardableResult
-func hermes_engine_control_window(_ window_id: UInt64, _ action: UInt32) -> Int32
-
-void hermes_engine_set_clipboard_policy(_ enabled: Bool, _ text: Bool, _ image: Bool)
-
-// Estruturas C (espelho de hermes_engine_api.h)
-struct HermesEvent {
-    var type: UInt32
-    var payload: HermesEventPayload
-}
-
-struct HermesEventPayload {
-    // União simplificada; apenas session está presente nesta versão inicial.
-    var session: HermesEventSession
-}
-
-struct HermesEventSession {
-    var id: UInt64
-    var state: UInt32
-    var device_name: (CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar,
-                      CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar, CChar)
-}
-
-// Códigos de erro C
-let HERMES_OK: Int32 = 0
-let HERMES_ERROR_INVALID_ARG: Int32 = 1
-let HERMES_ERROR_NOT_CONNECTED: Int32 = 2
-let HERMES_ERROR_PERMISSION_DENIED: Int32 = 3
-let HERMES_ERROR_NOT_FOUND: Int32 = 4
-let HERMES_ERROR_INTERNAL: Int32 = 5

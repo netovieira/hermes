@@ -1,0 +1,6 @@
+module CHermesEngine {
+    umbrella header "hermes_engine_api.h"
+
+    export *
+    module * { export * }
+}
