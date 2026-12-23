@@ -1,4 +1,5 @@
 # common target definitions
+message(STATUS "COMMON_CMAKE: processando targets/common.cmake")
 # this file will also load platform specific macros
 
 if(APPLE AND NOT SUNSHINE_BUILD_HOMEBREW)
@@ -37,6 +38,9 @@ endif()
 
 target_compile_options(sunshine PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${SUNSHINE_COMPILE_OPTIONS}>;$<$<COMPILE_LANGUAGE:CUDA>:${SUNSHINE_COMPILE_OPTIONS_CUDA};-std=c++17>)  # cmake-lint: disable=C0301
 target_link_options(sunshine PRIVATE ${SUNSHINE_LINK_OPTIONS})
+
+# Target da biblioteca estática do motor Hermes (vinculado ao app Hermes no Mac).
+include(${CMAKE_MODULE_PATH}/targets/hermes.cmake)
 
 # Homebrew build fails the vite build if we set these environment variables
 if(${SUNSHINE_BUILD_HOMEBREW})

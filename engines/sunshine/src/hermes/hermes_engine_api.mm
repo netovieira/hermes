@@ -10,10 +10,11 @@
 #include <string>
 #include <vector>
 
+using namespace std::literals;
+
 // local includes (Sunshine core)
 #include "src/config.h"
 #include "src/logging.h"
-#include "src/video.h"
 #include "src/platform/macos/sc_capture.h"
 
 namespace {
