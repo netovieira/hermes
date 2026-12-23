@@ -8,7 +8,7 @@ const en: TranslationShape<typeof ptBR> = {
     tagline: 'The messenger who crosses worlds',
     ecosystem: 'THEROVERSE ecosystem',
     demoBadge: 'Demo mode',
-    demoNote: 'React shell running on simulated data. The Sunshine/Moonlight engine lands in Phase 2.',
+    demoNote: 'React shell running on simulated data. The native engine lands in Phase 2.',
   },
   nav: {
     sectionConnect: 'Connection',

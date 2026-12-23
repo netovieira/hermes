@@ -207,7 +207,7 @@ export function SettingsScreen() {
             <AboutRow label={t('settings.aboutVersion')} value="0.1.0" mono />
             <AboutRow
               label={t('settings.aboutEngine')}
-              value={engineMode === 'mock' ? t('brand.demoBadge') : 'Sunshine + Moonlight'}
+              value={engineMode === 'mock' ? t('brand.demoBadge') : 'Hermes'}
             />
             <AboutRow label={t('settings.aboutLicense')} value="GPL-3.0-or-later" mono />
             <AboutRow label={t('settings.aboutEcosystem')} value="THEROVERSE" />

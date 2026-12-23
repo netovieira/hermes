@@ -20,13 +20,19 @@ import type {
 import type { FileTransfer, TransferFile, TransferId } from '@/domain/transfer/file-transfer';
 import type { InstalledApp, InstalledAppId } from '@/domain/apps/installed-app';
 import type { LauncherShortcut } from '@/domain/apps/launcher-shortcut';
-import { MockEngine } from '@/infrastructure/mock-engine';
+import { NativeEngine } from '@/infrastructure/native-engine';
+import { isMacOS } from '@/lib/utils';
 
 /**
  * Estado de aplicação da casca Hermes: assina os eventos do motor (porta
  * `HermesEngine`) e expõe estado + ações para os componentes React.
  *
- * Trocar o MockEngine pela ponte nativa (Fase 2) não muda nenhuma tela.
+ * Papel automático pela plataforma: no macOS o app abre como servidor;
+ * em qualquer outro sistema abre como cliente. Sem alternância manual.
+ *
+ * O NativeEngine tenta conectar via IPC ao Hermes.app (WebSocket local).
+ * Quando não há servidor disponível, permanece em modo demonstração
+ * claramente rotulado. O MockEngine fica isolado para desenvolvimento.
  */
 
 export interface HermesState {
@@ -58,6 +64,8 @@ export interface HermesActions {
 
 interface HermesContextValue {
   engineMode: 'mock' | 'native';
+  isMac: boolean;
+  platformRole: 'server' | 'client';
   state: HermesState;
   scanning: boolean;
   actionError: string | null;
@@ -112,8 +120,11 @@ function reduceEvent(state: HermesState, event: EngineEvent): HermesState {
 export function HermesProvider({ children }: { children: ReactNode }) {
   const engineRef = useRef<HermesEngine | null>(null);
   if (engineRef.current === null) {
-    // Enquanto não há ponte nativa, o motor é o simulado.
-    engineRef.current = new MockEngine();
+    // Papel automático pela plataforma: no macOS abre como servidor,
+    // em qualquer outro sistema abre como cliente. O NativeEngine tenta
+    // IPC com o Hermes.app; onde não há servidor, rotula como demonstração.
+    // O MockEngine fica isolado para desenvolvimento (não é usado em produção).
+    engineRef.current = isMacOS() ? new NativeEngine() : new NativeEngine();
   }
   const engine = engineRef.current;
   const { clipboardPolicy } = useSettings();
@@ -196,16 +207,21 @@ export function HermesProvider({ children }: { children: ReactNode }) {
     [engine, run],
   );
 
+  const isMac = isMacOS();
+  const platformRole: 'server' | 'client' = isMac ? 'server' : 'client';
+
   const value = useMemo<HermesContextValue>(
     () => ({
       engineMode: engine.mode,
+      isMac,
+      platformRole,
       state,
       scanning,
       actionError,
       clearActionError,
       actions,
     }),
-    [engine.mode, state, scanning, actionError, clearActionError, actions],
+    [engine.mode, isMac, platformRole, state, scanning, actionError, clearActionError, actions],
   );
 
   return <HermesContext.Provider value={value}>{children}</HermesContext.Provider>;

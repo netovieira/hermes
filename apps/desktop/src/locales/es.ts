@@ -8,7 +8,7 @@ const es: TranslationShape<typeof ptBR> = {
     tagline: 'El mensajero que cruza mundos',
     ecosystem: 'Ecosistema THEROVERSE',
     demoBadge: 'Modo demostración',
-    demoNote: 'Cáscara React con datos simulados. El motor Sunshine/Moonlight llega en la Fase 2.',
+    demoNote: 'Cáscara React con datos simulados. El motor nativo llega en la Fase 2.',
   },
   nav: {
     sectionConnect: 'Conexión',

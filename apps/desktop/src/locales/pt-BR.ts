@@ -8,7 +8,7 @@ const ptBR = {
     tagline: 'O mensageiro que atravessa mundos',
     ecosystem: 'Ecossistema THEROVERSE',
     demoBadge: 'Modo demonstração',
-    demoNote: 'Casca React com dados simulados. O motor Sunshine/Moonlight entra na Fase 2.',
+    demoNote: 'Casca React com dados simulados. O motor nativo entra na Fase 2.',
   },
   nav: {
     sectionConnect: 'Conexão',

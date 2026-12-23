@@ -69,7 +69,7 @@ export function DevicesScreen() {
         },
         {
           label: t('devices.sessionEngine'),
-          value: engineMode === 'mock' ? t('brand.demoBadge') : 'Sunshine + Moonlight',
+          value: engineMode === 'mock' ? t('brand.demoBadge') : 'Hermes',
         },
       ]
     : [];

@@ -24,3 +24,16 @@ export function formatBytes(bytes: number, language: string): string {
 export function formatTime(date: Date, language: string): string {
   return new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' }).format(date);
 }
+
+/** Detecta se está rodando no macOS (navegador desktop ou WebView do app Hermes). */
+export function isMacOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const platform = navigator.platform ?? '';
+  const ua = navigator.userAgent ?? '';
+  return /Mac|iPad|iPhone/.test(platform) || /Macintosh/.test(ua);
+}
+
+/** Detecta se está rodando em ambiente cliente (não macOS). */
+export function isClientPlatform(): boolean {
+  return !isMacOS();
+}
