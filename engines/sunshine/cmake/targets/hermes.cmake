@@ -10,15 +10,12 @@
 if(NOT TARGET hermes_engine)
   set(HERMES_ENGINE_SOURCES
       "${CMAKE_SOURCE_DIR}/src/hermes/hermes_engine_api.mm"
-      "${CMAKE_SOURCE_DIR}/src/config.cpp"
       "${CMAKE_SOURCE_DIR}/src/logging.cpp"
       "${CMAKE_SOURCE_DIR}/src/stat_trackers.cpp"
-      "${CMAKE_SOURCE_DIR}/src/display_device.cpp"
       "${CMAKE_SOURCE_DIR}/src/platform/macos/sc_capture.mm"
       "${CMAKE_SOURCE_DIR}/src/platform/macos/sc_capture_loop.cpp"
       "${CMAKE_SOURCE_DIR}/src/platform/macos/display.mm"
       "${CMAKE_SOURCE_DIR}/src/platform/macos/display_helpers.mm"
-      "${CMAKE_SOURCE_DIR}/src/platform/macos/input.cpp"
   )
 
   add_library(hermes_engine STATIC ${HERMES_ENGINE_SOURCES}

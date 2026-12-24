@@ -213,6 +213,24 @@ hermes_error_t hermes_engine_connect(const char *device_id);
 hermes_error_t hermes_engine_disconnect(void);
 
 /**
+ * @brief Lista aplicativos instalados no Mac.
+ *
+ * apps: buffer preenchido pelo chamador (deve ser alocado antes).
+ * count: entrada = capacidade do buffer, saída = número de apps preenchidos.
+ * Retorna HERMES_OK se conseguiu listar, HERMES_ERROR_INTERNAL em caso de falha.
+ */
+hermes_error_t hermes_engine_list_apps(hermes_app_desc_t *apps, size_t *count);
+
+/**
+ * @brief Lista janelas abertas capturáveis no Mac.
+ *
+ * windows: buffer preenchido pelo chamador (deve ser alocado antes).
+ * count: entrada = capacidade do buffer, saída = número de janelas preenchidas.
+ * Retorna HERMES_OK se conseguiu listar, HERMES_ERROR_INTERNAL em caso de falha.
+ */
+hermes_error_t hermes_engine_list_windows(hermes_window_desc_t *windows, size_t *count);
+
+/**
  * @brief Abre (ou traz para frente) um app no Mac, criando uma janela no catálogo.
  *
  * app_id: identificador do app (geralmente o bundle identifier).

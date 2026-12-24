@@ -37,65 +37,8 @@ import {
   shortcutSlug,
   type LauncherShortcut,
 } from '@/domain/apps/launcher-shortcut';
-import { DEMO_MAC_APPS } from '@/infrastructure/demo-apps';
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-function createDemoDevice(): Device {
-  return {
-    id: 'macbook-pro',
-    name: 'MacBook Pro',
-    platform: 'macos',
-    endpoint: { host: '127.0.0.1', port: 47989 },
-    availability: 'online',
-    permissions: { screenRecording: false, accessibility: false },
-    capabilities: {
-      multiWindow: true,
-      clipboardText: true,
-      clipboardImage: false,
-      fileTransfer: true,
-      touchInput: true,
-      windowControls: true,
-    },
-    protocolVersion: 1,
-  };
-}
-
-function createDemoWindows(): RemoteWindow[] {
-  return [
-    {
-      id: 'win-safari',
-      appName: 'Safari',
-      appKind: 'browser',
-      title: 'Design de janelas no macOS',
-      bounds: { x: 120, y: 80, width: 1440, height: 900, scaleFactor: 2 },
-      state: 'focused',
-      layer: 0,
-    },
-    {
-      id: 'win-terminal',
-      appName: 'Terminal',
-      appKind: 'terminal',
-      title: 'hermes — swift build',
-      bounds: { x: 240, y: 120, width: 980, height: 620, scaleFactor: 2 },
-      state: 'normal',
-      layer: 0,
-    },
-    {
-      id: 'win-textedit',
-      appName: 'TextEdit',
-      appKind: 'editor',
-      title: 'Notas da reunião.txt',
-      bounds: { x: 180, y: 140, width: 820, height: 760, scaleFactor: 2 },
-      state: 'normal',
-      layer: 0,
-    },
-  ];
-}
-
-function createDemoApps(): InstalledApp[] {
-  return DEMO_MAC_APPS.map((app) => ({ ...app }));
-}
 
 function windowMatchesApp(window: RemoteWindow, app: InstalledApp): boolean {
   if (app.id === 'com.apple.finder') return window.appName === 'Finder';
@@ -123,7 +66,7 @@ export class NativeEngine implements HermesEngine {
   private connectToken = 0;
   private transferSequence = 0;
 
-  private devices: Device[] = [createDemoDevice()];
+  private devices: Device[] = [];
   private session: Session | null = null;
   private windows: RemoteWindow[] = [];
   private streams: WindowStream[] = [];
@@ -144,8 +87,9 @@ export class NativeEngine implements HermesEngine {
     this.started = true;
 
     // Tenta conectar via WebSocket ao Hermes.app no Mac (ponte nativa).
-    // Se o servidor Hermes não estiver escutando, permanece em modo demonstração
-    // com dados simulados, claramente rotulado.
+    // Se o servidor Hermes não estiver escutando, permanece com estado vazio
+    // (não simulado). Dados reais chegam via WebSocket quando o servidor
+    // está disponível.
     this.attemptWsConnection();
 
     this.emit({ type: 'devices', devices: this.devices });
@@ -272,8 +216,8 @@ export class NativeEngine implements HermesEngine {
       protocolVersion: device.protocolVersion,
       startedAt: Date.now(),
     };
-    this.windows = createDemoWindows();
-    this.apps = createDemoApps();
+    // Dados reais vêm do servidor via WebSocket (attemptWsConnection).
+    // Sem servidor, mantém listas vazias (estado honesto, não simulado).
     this.emit({ type: 'session', session: this.session });
     this.emit({ type: 'windows', windows: this.windows });
     this.emit({ type: 'apps', apps: this.apps });
